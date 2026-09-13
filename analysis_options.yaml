@@ -1,0 +1,88 @@
+# ---------------------------------------------------------------------------
+# BiletFlow — static analysis configuration
+#
+# Baseline: package:flutter_lints (the Flutter team's recommended set).
+# Everything below either tightens that baseline or documents a deliberate
+# opt-out. Run `dart analyze` locally; CI treats infos/warnings as failures.
+# ---------------------------------------------------------------------------
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  # Be strict about implicit dynamic / unsound casts. These catch a whole class
+  # of runtime type errors at compile time, which matters for JSON parsing.
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+
+  errors:
+    # Treat these as build-breaking rather than advisory.
+    missing_required_param: error
+    body_might_complete_normally: error
+    invalid_annotation_target: ignore # noise from json_serializable/freezed
+    todo: info
+
+  exclude:
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+    - "**/*.mocks.dart"
+    - "build/**"
+    - "lib/generated_plugin_registrant.dart"
+    - "android/**"
+    - "ios/**"
+
+linter:
+  rules:
+    # --- Correctness -------------------------------------------------------
+    always_use_package_imports: true
+    avoid_dynamic_calls: true
+    avoid_slow_async_io: true
+    cancel_subscriptions: true
+    close_sinks: true
+    unawaited_futures: true
+    only_throw_errors: true
+    throw_in_finally: true
+    test_types_in_equals: true
+    no_adjacent_strings_in_list: true
+    literal_only_boolean_expressions: true
+
+    # --- Async / error handling -------------------------------------------
+    avoid_catches_without_on_clauses: false # too noisy at boundary layers
+    use_rethrow_when_possible: true
+
+    # --- Immutability & style ---------------------------------------------
+    prefer_final_locals: true
+    prefer_final_in_for_each: true
+    prefer_const_constructors: true
+    prefer_const_constructors_in_immutables: true
+    prefer_const_declarations: true
+    prefer_const_literals_to_create_immutables: true
+    prefer_single_quotes: true
+    require_trailing_commas: true
+    sort_constructors_first: true
+    unnecessary_parenthesis: true
+    unnecessary_lambdas: true
+    use_super_parameters: true
+    use_named_constants: true
+
+    # --- API design --------------------------------------------------------
+    avoid_positional_boolean_parameters: true
+    avoid_returning_null_for_void: true
+    avoid_void_async: true
+    use_enums: true
+
+    # --- Documentation -----------------------------------------------------
+    # Public API docs are encouraged but not enforced while the app is young.
+    public_member_api_docs: false
+    slash_for_doc_comments: true
+
+    # --- Flutter-specific --------------------------------------------------
+    use_build_context_synchronously: true
+    use_colored_box: true
+    use_decorated_box: true
+    sized_box_for_whitespace: true
+    avoid_unnecessary_containers: true
+
+    # --- Deliberate opt-outs ----------------------------------------------
+    # `print` is banned; use the AppLogger in lib/core/logging instead.
+    avoid_print: true
