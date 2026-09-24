@@ -57,6 +57,9 @@ class ScannerController extends Notifier<ScanState> {
       state = ScanCompleted(result);
     } on ApiException catch (error) {
       _logger.error('Verification failed for $code', error);
+      // No verdict was reached, so let the camera retry this code rather than
+      // silently ignoring it for the rest of the session.
+      _seen.remove(code);
       state = ScanCompleted(
         ScanResult(
           code: code,

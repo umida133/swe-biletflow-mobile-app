@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:biletflow/core/network/api_exception.dart';
 import 'package:biletflow/features/events/domain/event.dart';
 import 'package:biletflow/features/events/presentation/events_controller.dart';
+import 'package:biletflow/features/scanner/data/ticket_repository.dart';
 import 'package:biletflow/features/scanner/domain/scan_result.dart';
 import 'package:biletflow/features/scanner/presentation/scanner_controller.dart';
 
@@ -88,6 +90,26 @@ void main() {
     expect(state.result.code, 'TCK-1001');
   });
 
+  test('a failed check does not block retrying the same code', () async {
+    final repository = _FlakyTicketRepository();
+    final container = ProviderContainer(
+      overrides: [ticketRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+    container.read(selectedEventProvider.notifier).select(event);
+    final controller = container.read(scannerControllerProvider.notifier);
+
+    await controller.submit('TCK-1001');
+    var state = container.read(scannerControllerProvider) as ScanCompleted;
+    expect(state.result.outcome, ScanOutcome.failed);
+
+    // Same code re-detected by the camera (no force) once the network is back.
+    await controller.submit('TCK-1001');
+    state = container.read(scannerControllerProvider) as ScanCompleted;
+    expect(state.result.outcome, ScanOutcome.admitted);
+    expect(repository.calls, 2);
+  });
+
   test('ignores submissions when no event is selected', () async {
     final container = makeContainer(withSelectedEvent: false);
 
@@ -117,4 +139,25 @@ void main() {
     final state = container.read(scannerControllerProvider) as ScanCompleted;
     expect(state.result.code, 'TCK-1001');
   });
+}
+
+/// Fails the first verification (as if offline), then admits every code.
+class _FlakyTicketRepository implements TicketRepository {
+  int calls = 0;
+
+  @override
+  Future<ScanResult> verify({
+    required String eventId,
+    required String code,
+  }) async {
+    calls++;
+    if (calls == 1) {
+      throw const ApiException('Could not reach BiletFlow.');
+    }
+    return ScanResult(
+      code: code,
+      outcome: ScanOutcome.admitted,
+      message: 'Admitted.',
+    );
+  }
 }
