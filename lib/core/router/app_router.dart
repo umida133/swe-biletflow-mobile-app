@@ -10,6 +10,7 @@ import 'package:biletflow/features/auth/presentation/login_screen.dart';
 import 'package:biletflow/features/scanner/presentation/scanner_screen.dart';
 import 'package:biletflow/shared/screens/route_error_screen.dart';
 import 'package:biletflow/shared/screens/splash_screen.dart';
+import 'package:biletflow/features/attendee_search/attendee_search_screen.dart';
 
 /// The app's single [GoRouter].
 ///
