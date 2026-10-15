@@ -77,6 +77,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
+      // NEW: manual attendee search. Only reachable when signed in, because
+      // the redirect above sends signed-out users to the login screen.
+      GoRoute(
+        path: '/attendee-search',
+        name: 'attendee-search',
+        builder: (context, state) => const AttendeeSearchScreen(),
+      ),
     ],
   );
 });
