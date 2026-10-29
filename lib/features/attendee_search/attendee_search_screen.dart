@@ -15,7 +15,8 @@ class AttendeeSearchScreen extends StatefulWidget {
 
 class _AttendeeSearchScreenState extends State<AttendeeSearchScreen> {
   // TODO: replace with the real API-backed repository when backend is ready.
-  final AttendeeRepository _repo = FakeAttendeeRepository();
+  late final AttendeeRepository _repo =
+      widget.repository ?? FakeAttendeeRepository();
   final TextEditingController _controller = TextEditingController();
   Timer? _debounce;
 
