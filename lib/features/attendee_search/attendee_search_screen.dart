@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:biletflow/features/attendee_search/attendee.dart';
 
 class AttendeeSearchScreen extends StatefulWidget {
-  const AttendeeSearchScreen({super.key});
+  const AttendeeSearchScreen({super.key, this.repository});
+
+  final AttendeeRepository? repository;
 
   @override
   State<AttendeeSearchScreen> createState() => _AttendeeSearchScreenState();
