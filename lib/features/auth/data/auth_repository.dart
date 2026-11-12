@@ -48,7 +48,7 @@ class AuthRepository {
 
     await Future<void>.delayed(const Duration(milliseconds: 600));
 
-    if (!email.contains('@')) {
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
       throw const ApiException('Enter a valid email address.');
     }
     if (password.length < 4) {
@@ -61,7 +61,8 @@ class AuthRepository {
         email: email,
         name: email.split('@').first,
       ),
-      accessToken: 'stub-token-${DateTime.now().millisecondsSinceEpoch}',
+      // Demo identity only, never an authorization credential or password.
+      accessToken: 'demo:${Uri.encodeComponent(email)}',
     );
   }
 
@@ -69,6 +70,17 @@ class AuthRepository {
   /// the login screen.
   Future<AppUser> currentUser(String accessToken) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
+    if (accessToken.startsWith('demo:')) {
+      final email = Uri.decodeComponent(accessToken.substring(5));
+      if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+        throw const ApiException('Enter a valid email address.');
+      }
+      return AppUser(
+        id: 'stub-user',
+        email: email,
+        name: email.split('@').first,
+      );
+    }
     return const AppUser(
       id: 'stub-user',
       email: 'staff@biletflow.example.com',

@@ -1,189 +1,104 @@
-# BiletFlow — Mobile Ticket Verification
+# BiletFlow mobile check-in app
 
-Flutter app for event staff: sign in, pick the event you are working, scan
-tickets at the door.
+A Flutter iOS/Android app for Event Admins, implemented against **BiletFlow SRS v0.3** (Initial Draft, 20 pages). The mobile scope follows sections 2.3, 4.8, 4.14, 7, 8 and UC4: event staff authenticate, select assigned events, verify tickets, find attendees, and record or reverse check-ins.
 
-This repository is currently a **skeleton**. Routing, state management,
-configuration, networking and error handling are wired end to end; the screens
-are deliberately unstyled and the repositories return stubbed data. It exists
-to be the reference the rest of the team builds features into.
+**This version is a clearly labelled local demonstration. It does not authenticate real staff, validate ticket signatures, or synchronize with a server.** Demo records are held in memory and reset on sign-out or application restart. The demo identity is stored using the existing Keychain/Keystore token adapter. Passwords are never persisted. Interface language currently lasts for the application session.
 
----
+The existing Flutter implementation is retained. React Native in section 9 of the SRS is a recommended stack, not a reason to replace this repository.
 
-## Setup
+## Run
 
-```bash
-# 1. Configuration — required before the first build.
-cp .env.example .env      # then fill in real values
-
-# 2. Dependencies
+```sh
+cp .env.example .env  # only if .env does not already exist
 flutter pub get
-
-# 3. Run
-flutter run
+flutter devices
+flutter run -d <iphone-simulator-id>
 ```
 
-> `.env` is git-ignored and declared as a Flutter asset. If you skip step 1 the
-> build fails with `asset not found: .env` — that is intentional, it is better
-> than booting against an unknown backend.
+The existing configuration loader requires `.env` as a bundled asset. Demo repositories make no backend requests. Use a valid email address and any password with at least four characters to enter the demo. This is simulated authentication, not a production password policy.
 
-### Checks
+Use the language menu on sign-in, or Account on the event list, for English, Қазақша and Русский. Event dates and activity timestamps explicitly display Kazakhstan time (UTC+5).
 
-```bash
-flutter analyze     # must be clean; CI treats warnings as failures
+## Implemented mobile work
+
+| Requirement | Available now without a backend |
+| --- | --- |
+| Brand design | White `#FFFFFF`, primary orange `#F05123`, warm orange `#EE6830`; consistent cards, forms, navigation, buttons, readable dark button labels, icons and explicit status text. |
+| Staff sign-in / sign-out | Email/password validation, password visibility, autofill, submit progress, duplicate-submit protection, secure demo-session persistence, restored demo identity and session error handling. |
+| Password recovery | Validated email form with an explicit notice that no recovery email is sent before backend integration. |
+| Assigned events | Search, pull-to-refresh, retry/loading/empty states, Active/Upcoming/Completed/Cancelled filters, event details, dates, venue and permission summary. |
+| Protected navigation | Auth redirects and route event-ID validation against the assigned-event list. Unknown event links fail closed. Legacy unscoped attendee links return to event selection. |
+| Event workspace | Overview, Scan, Attendees and Activity tabs. Completed/cancelled events remain inspectable with check-in actions disabled. |
+| QR scanner | QR-only camera scanning, flashlight and camera controls, lifecycle pause/resume, explicit next-ticket action, haptic result feedback, camera-error/permission guidance and manual code entry for camera-less simulators. |
+| Verification outcomes | Admitted, invalid, already used, wrong event, cancelled, refunded, campaign QR rejected, and verification unavailable. Unknown strings never grant entry. |
+| Campaign QR rejection | URLs and explicit PROMO/CAMPAIGN demo codes cannot grant admission. No promotional link is opened by the scanner. Real opaque QR classification remains a server responsibility. |
+| Shared check-in state | Scanning, manual entry, attendee actions, totals and history use one session store. A duplicate ticket, including an alias of the same ticket, cannot be admitted twice within this app session. |
+| Attendee search | Event-scoped search by name, email or ticket identifier, status filters, ticket type, assigned section/row/seat and check-in timestamp. |
+| Authorized reversal | Undo appears only where allowed, requires confirmation, restores local ticket eligibility, updates counts and records a reversal. Store-level checks enforce demo event scope and permissions too. |
+| Attendance totals | Registered tickets, checked-in attendees, remaining eligible attendees and attendance percentage update immediately. Registered includes all issued demo tickets; attendance and remaining exclude cancelled/refunded tickets. |
+| Activity | Read-only, event-scoped, newest-first check-in/reversal records with actor, timestamp and ticket. Filters cover action type and Today/all dates. Seeded used tickets have no fabricated historical audit entry. |
+| Connection failure | Explicit demo connection-failure switch. Verification and undo fail without changing admission; manual check-in controls are disabled. This switch simulates a scenario and does not monitor the real network. |
+| Localization / accessibility | Kazakh, Russian and English primary workflows, platform localization delegates, scrollable keyboard-safe forms, tooltips, status icons plus labels, live scanner results and enlarged-text layout tests. Event names, attendee names and ticket-type data are left as supplied. |
+
+### Demo scenarios
+
+Open **Autumn Indie Night** for scan/check-in/undo. **Tech Summit — Day 2** allows check-in but denies undo. Completed and cancelled events are read-only. These are fixture permissions; they do not establish real authorization.
+
+| Input in the scanner | Initial outcome |
+| --- | --- |
+| `BF-1001` or `TCK-1001` | Valid, General, section A / row 3 / seat 12; records a demo check-in |
+| `BF-1002` | Valid VIP; records a demo check-in |
+| `BF-1003` or `TCK-USED` | Already used, with timestamp |
+| `BF-1004` or `TCK-CANCELLED` | Cancelled |
+| `BF-1005` or `TCK-REFUNDED` | Refunded |
+| `TCK-OTHER` or `evt-002:BF-1001` while in event 001 | Wrong event |
+| `PROMO-DEMO`, `CAMPAIGN-123`, or any URL | Cannot grant admission |
+| Any unknown code | Invalid |
+
+Each event has five separate fixture tickets. Short `BF-1001` identifiers are intentionally event-relative in the demo; real ticket QR payloads must identify a unique, server-issued ticket. After an admission, both scanner and attendee list report it as checked in. Undo makes it eligible again. Go to Overview and enable **Simulate connection failure** to test failure without admitting anyone.
+
+## Backend integration still required
+
+The following are proposed contract responsibilities, not claims that endpoints exist. Agree names, schemas, status codes and permission semantics with the backend team before replacing adapters.
+
+1. **Real authentication and account recovery (4.1, 4.8).** Replace simulated credential exchange and demo identity restoration with login/current-user/logout endpoints, access-token expiry/refresh/revocation, verified Event Admin roles, invited staff and real password-reset delivery. Enforce assignment/role authorization on every endpoint. Client checks alone cannot protect data. Clear all user-specific providers when real account sessions change.
+2. **Assigned events and permissions (4.8).** Fetch only authorized events, their lifecycle/check-in window, venue/timezone and independent check-in/reversal permissions. Refresh revoked assignments and suspended/cancelled event status. Replace hardcoded fixture permission rules.
+3. **Authoritative ticket verification (4.7, 4.8, 4.14).** Submit the raw admission QR payload and selected event ID. The server verifies authenticity/signature, token purpose, event, ticket status and staff assignment. Reject campaign tokens at the admission endpoint even if they are opaque and cannot be recognized by the client. Return canonical ticket ID, holder, type, seating, outcome and server timestamp.
+4. **Atomic check-in and reversal (4.8, UC4).** The server must atomically admit once across multiple devices, provide idempotency/retry behavior, enforce reversal permission and maintain check-in IDs/versions. A local store cannot prevent two devices from admitting the same ticket. A timeout is ambiguous: reconcile server state rather than assuming failure means no mutation. Re-check cancelled/refunded status at the mutation, not only at search time.
+5. **Attendee search, counts and central synchronization (4.8).** Replace fixture filtering with authorized, paginated event search and status filters. Fetch canonical totals and refresh/poll them and ticket state after mutations, app resume and conflicts. Add loading/error/retry UI around those real asynchronous reads and mutations. No offline admission queue is implemented.
+6. **Durable audit data (4.8, 4.16).** Store server-side, immutable check-in/reversal records with actor, event, ticket, timestamp and reason as agreed. Retrieve authorized, paginated history. The local activity view is a demo of the operational trail, not a durable or complete organizer audit log.
+7. **Transport and error integration (7).** Use HTTPS and bearer-token authorization; the bundled API key is not an authorization boundary. Map expired session, denied assignment, invalid QR, duplicate admission, cancellation, refund, timeout and server failure into the existing UI states. Remove demo fixtures/scenario controls from the connected release, with an explicit environment switch that fails closed if configuration is incomplete.
+8. **Integration verification.** Test two-device races, retry after an ambiguous timeout, expired/revoked tokens, assignment revocation, refunded/cancelled tickets, opaque campaign QR codes, server clock/timezone, pagination and a representative attendee list size. Check the two-second online-verification target using the real endpoint and venue connectivity.
+
+### Work outside this native app
+
+SRS section 8 excludes native attendee and organizer mobile apps. Registration/purchase checkout, event authoring, ticket issuance/PDF printing, promo creation, payouts/refunds, organizer revenue analytics, event duplication, platform moderation and calendar export belong to the web/backend deliverables. Support cases in section 4.13 are scoped to attendees, organizers and authorized support staff; a support inbox is not added to this Event Admin app without a defined mobile role/permission contract. The app does display assigned seating on tickets, but seat selection is an attendee checkout feature. Offline synchronization is explicitly deferred by 4.8.
+
+## Validation and remaining device checks
+
+```sh
+flutter analyze
 flutter test
-dart format lib test
 ```
 
-### Platform requirements
+Tests cover sign-in/session routing, event selection, every demo verification outcome, unknown/campaign-code rejection, duplicate admission across aliases, event isolation, reversal permissions, connection failure, shared workspace counts/history, manual scanning without a camera, unassigned deep links and enlarged-text localized sign-in layouts. Legacy attendee tests are under `test/`, not production application code.
 
-| | Minimum | Why |
-|---|---|---|
-| Android | `minSdk 24` | Flutter default; `mobile_scanner` needs 23+ |
-| iOS | `15.0` | Flutter default; satisfies `mobile_scanner` |
+The iOS simulator build and launch succeeded on iPhone 17 Pro (iOS 26.5). The earlier signing failure (`resource fork, Finder information, or similar detritus not allowed`) was caused by Desktop/file-provider metadata on the generated Flutter framework. On this machine, the generated `build` directory now links to `/Users/umidaturmaganbet/Library/Caches/BiletFlow/swe-biletflow-mobile-app-build`; moving the generated artifacts to that cache and clearing their metadata resolved signing. The build symlink is ignored by Git. No Xcode signing settings or Flutter SDK internals were changed. If `flutter clean` removes the link and this Desktop-specific issue recurs, recreate a build-directory link to a local cache before running again.
 
-Camera permission is already declared in `AndroidManifest.xml`
-(`android.permission.CAMERA`, camera marked *not* required so camera-less
-tablets can still use manual entry) and in `ios/Runner/Info.plist`
-(`NSCameraUsageDescription`).
+Still verify on physical iOS and Android devices: first camera-permission grant/denial, returning from system settings, torch/camera switching, scanning digital and grayscale printed tickets, vibration, background/foreground transitions and secure-storage behavior. Android packaging and physical-device checks have not been run in this environment. Password recovery email, real security, server persistence and central synchronization remain unavailable until the backend is connected.
 
----
+## Code map
 
-## Stack
+- [Theme and palette](lib/core/design/app_theme.dart)
+- [Interface translations](lib/core/l10n/app_strings.dart)
+- [Routing and auth guards](lib/core/router/app_router.dart)
+- [Shared demo admission store](lib/features/check_in/data/demo_admission_store.dart)
+- [Ticket/scan result models](lib/features/check_in/domain/admission_ticket.dart)
+- [Event workspace](lib/features/events/presentation/event_workspace.dart)
+- [Event attendee list](lib/features/events/presentation/event_attendees.dart)
+- [Scanner controller](lib/features/scanner/presentation/scanner_controller.dart)
+- [Verification repository interface](lib/features/scanner/data/ticket_repository.dart)
+- [Existing API client](lib/core/network/api_client.dart)
+- [Secure session storage](lib/core/storage/token_storage.dart)
 
-| Concern | Choice | Notes |
-|---|---|---|
-| State management | **Riverpod 3** (`flutter_riverpod`) | No codegen — plain `Notifier` / `AsyncNotifier`, so there is no `build_runner` step. |
-| Routing | **go_router 18** | Single `GoRouter`, auth enforced in one `redirect`. |
-| HTTP | **dio** | One configured client in `core/network`. |
-| Config | **flutter_dotenv** | All access funnelled through `Env`. |
-| Secrets at rest | **flutter_secure_storage** | Keychain / Keystore, behind a `TokenStorage` interface. |
-| Scanning | **mobile_scanner 7** | Real camera preview; manual entry field for simulators. |
-
-### Riverpod 3 notes
-
-Riverpod 3 dropped some v2 APIs the team may be used to. In this codebase:
-
-- `StateProvider` / `StateNotifierProvider` / `ChangeNotifierProvider` are gone.
-  Use `Notifier` + `NotifierProvider`, or `AsyncNotifier` for async state.
-- `FamilyNotifier` and `arg` do not exist without codegen. Scope by watching
-  another provider instead — `ScannerController` watches `selectedEventProvider`
-  and resets when the selection changes.
-- `Override` is not exported; in tests just write
-  `overrides: [someProvider.overrideWithValue(x)]` and let inference type it.
-
----
-
-## Structure
-
-Feature-first. Anything used by two or more features moves up into `core/`
-(infrastructure) or `shared/` (UI).
-
-```
-lib/
-├── main.dart                  # entry point, delegates to bootstrap()
-├── bootstrap.dart             # env load, error handlers, runApp
-├── app.dart                   # MaterialApp.router + startup-failure fallback
-│
-├── core/                      # cross-cutting infrastructure, no UI
-│   ├── config/env.dart        # typed access to .env — the ONLY dotenv reader
-│   ├── logging/app_logger.dart
-│   ├── network/
-│   │   ├── api_client.dart    # configured Dio + auth/logging interceptors
-│   │   └── api_exception.dart # the only error type repositories throw
-│   ├── router/
-│   │   ├── app_router.dart    # GoRouter + auth redirect guard
-│   │   └── app_routes.dart    # every path & name, one place
-│   └── storage/token_storage.dart
-│
-├── features/                  # one folder per feature, three layers each
-│   ├── auth/
-│   │   ├── data/              # repositories — talk to the network
-│   │   ├── domain/            # models & value types — no Flutter imports
-│   │   └── presentation/      # controllers + screens
-│   ├── events/
-│   └── scanner/
-│
-└── shared/                    # reusable UI
-    ├── screens/               # splash, route-error
-    └── widgets/               # AsyncValueView, ...
-```
-
-**Dependency rule:** `presentation → domain ← data`, and everything may depend
-on `core`. `domain` imports nothing from `data` or `presentation`, and no
-feature imports another feature's `data` layer.
-
-### Adding a feature
-
-1. `lib/features/<name>/{data,domain,presentation}/`
-2. Model in `domain/`, repository in `data/` taking `Dio` from
-   `apiClientProvider`, controller in `presentation/` as a `Notifier`.
-3. Add the path and name to `AppRoutes`, then the `GoRoute` in `app_router.dart`.
-4. Tests in `test/features/<name>/`.
-
----
-
-## App flow
-
-```
-  splash (/)                 auth status == unknown, restoring token
-     │
-     ├── no token ──────────▶ login (/login)
-     │                            │  signIn() → token → secure storage
-     ▼                            ▼
-  event selection (/events) ◀─────┘
-     │  tap a row → selectedEventProvider + navigate
-     ▼
-  scanner (/events/:eventId/scan)
-```
-
-Navigation is **never** performed by the auth screens. `LoginScreen` only calls
-`signIn()`; the router's `redirect` observes `AuthStatus` through
-`refreshListenable` and moves the user. That keeps "who may see what" in exactly
-one function.
-
-The scanner route carries `:eventId` so it is deep-linkable, while
-`selectedEventProvider` holds the full `Event` for in-app state.
-
-### Trying it without a backend
-
-The repositories are stubbed. Credentials: any email containing `@` with a 4+
-character password. On the scanner screen, use the manual-entry field:
-
-| Code | Outcome |
-|---|---|
-| `TCK-1001` | `admitted` |
-| `TCK-USED` | `alreadyUsed` |
-| `TCK-OTHER` | `wrongEvent` |
-| `ABC` (< 6 chars) | `invalid` |
-
----
-
-## Wiring up the real API
-
-Each repository has the real Dio call written out and commented directly above
-its stub, so replacing one is a local change:
-
-- `features/auth/data/auth_repository.dart` → `POST /auth/login`
-- `features/events/data/event_repository.dart` → `GET /events`
-- `features/scanner/data/ticket_repository.dart` → `POST /events/{id}/check-in`
-
-The client already injects `X-Api-Key` and `Authorization: Bearer <token>`, and
-maps every `DioException` to an `ApiException` with a user-safe message, so
-controllers only ever `catch (ApiException)`.
-
----
-
-## Known gaps (deliberate)
-
-These are left for the team rather than guessed at:
-
-- **No design system.** Standard widgets only, `ThemeData(useMaterial3: true)`.
-- **No runtime camera-permission prompt.** `mobile_scanner` surfaces a denial
-  through `errorBuilder`; a proper pre-permission flow (e.g.
-  `permission_handler`) is a product decision.
-- **No token refresh.** A 401 maps to `isUnauthorized`, but nothing yet forces
-  a sign-out or retries with a refreshed token.
-- **`ENABLE_OFFLINE_SCAN` is declared but unimplemented** — offline queueing
-  needs a storage and conflict-resolution decision first.
-- **No CI workflow, crash reporting, or localisation.**
+The older standalone attendee screen and fake repository are retained for compatibility tests; app navigation uses the event-scoped workspace and shared admission store.

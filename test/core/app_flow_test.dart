@@ -48,6 +48,7 @@ void main() {
       find.widgetWithText(TextFormField, 'Password'),
       'secret',
     );
+    await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Sign in'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
 
     await tester.pump(); // submit starts

@@ -9,9 +9,11 @@
 *.swp
 .DS_Store
 .atom/
+.build/
 .buildlog/
 .history
 .svn/
+.swiftpm/
 migrate_working_dir/
 
 # ---------------------------------------------------------------------------
@@ -53,7 +55,8 @@ lib/**/*.secrets.dart
 .packages
 .pub-cache/
 .pub/
-build/
+# Generated builds may be a directory or a symlink to a local cache.
+build
 coverage/
 *.g.dart.bak
 

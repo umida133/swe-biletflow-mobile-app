@@ -24,6 +24,7 @@ class ScannerController extends Notifier<ScanState> {
   ScanState build() {
     final eventId = ref.watch(selectedEventProvider)?.id;
     if (eventId != _eventId) {
+      _generation++;
       _eventId = eventId;
       _seen.clear();
     }
@@ -50,13 +51,20 @@ class ScannerController extends Notifier<ScanState> {
     _seen.add(code);
 
     state = ScanVerifying(code);
+    final generation = _generation;
     try {
       final result = await ref
           .read(ticketRepositoryProvider)
           .verify(eventId: eventId, code: code);
+      if (!ref.mounted || generation != _generation || _eventId != eventId) {
+        return;
+      }
       state = ScanCompleted(result);
     } on ApiException catch (error) {
-      _logger.error('Verification failed for $code', error);
+      if (!ref.mounted || generation != _generation || _eventId != eventId) {
+        return;
+      }
+      _logger.error('Verification failed', error);
       // No verdict was reached, so let the camera retry this code rather than
       // silently ignoring it for the rest of the session.
       _seen.remove(code);
@@ -72,9 +80,12 @@ class ScannerController extends Notifier<ScanState> {
 
   /// Clears the last verdict and re-arms the scanner for the next ticket.
   void reset() {
+    _generation++;
     _seen.clear();
     state = const ScanIdle();
   }
+
+  int _generation = 0;
 }
 
 final scannerControllerProvider =

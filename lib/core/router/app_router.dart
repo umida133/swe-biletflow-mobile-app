@@ -7,10 +7,9 @@ import 'package:biletflow/features/auth/domain/auth_state.dart';
 import 'package:biletflow/features/auth/presentation/auth_controller.dart';
 import 'package:biletflow/features/events/presentation/event_selection_screen.dart';
 import 'package:biletflow/features/auth/presentation/login_screen.dart';
-import 'package:biletflow/features/scanner/presentation/scanner_screen.dart';
+import 'package:biletflow/features/events/presentation/event_workspace.dart';
 import 'package:biletflow/shared/screens/route_error_screen.dart';
 import 'package:biletflow/shared/screens/splash_screen.dart';
-import 'package:biletflow/features/attendee_search/attendee_search_screen.dart';
 
 /// The app's single [GoRouter].
 ///
@@ -27,7 +26,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
   ref.onDispose(refreshSignal.dispose);
 
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: AppRoutes.splash,
     refreshListenable: refreshSignal,
     debugLogDiagnostics: kDebugMode,
@@ -73,17 +72,17 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: AppRoutes.scannerPath,
             name: AppRoutes.scannerName,
             builder: (context, state) =>
-                ScannerScreen(eventId: state.pathParameters['eventId'] ?? ''),
+                EventWorkspace(eventId: state.pathParameters['eventId'] ?? ''),
           ),
         ],
       ),
-      // NEW: manual attendee search. Only reachable when signed in, because
-      // the redirect above sends signed-out users to the login screen.
       GoRoute(
         path: '/attendee-search',
         name: 'attendee-search',
-        builder: (context, state) => const AttendeeSearchScreen(),
+        redirect: (_, _) => AppRoutes.events,
       ),
     ],
   );
+  ref.onDispose(router.dispose);
+  return router;
 });

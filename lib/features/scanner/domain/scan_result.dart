@@ -13,6 +13,9 @@ enum ScanOutcome {
 
   /// Genuine ticket, but issued for a different event.
   wrongEvent,
+  cancelled,
+  refunded,
+  campaign,
 
   /// Verification could not be completed (network, server error).
   failed;
@@ -29,6 +32,7 @@ class ScanResult {
     this.holderName,
     this.ticketType,
     this.checkedInAt,
+    this.seat,
   });
 
   factory ScanResult.fromJson(String code, Map<String, dynamic> json) {
@@ -44,6 +48,7 @@ class ScanResult {
       checkedInAt: json['checked_in_at'] == null
           ? null
           : DateTime.parse(json['checked_in_at'] as String),
+      seat: json['seat'] as String?,
     );
   }
 
@@ -53,6 +58,7 @@ class ScanResult {
   final String? holderName;
   final String? ticketType;
   final DateTime? checkedInAt;
+  final String? seat;
 }
 
 /// UI-facing state of the scanner screen.

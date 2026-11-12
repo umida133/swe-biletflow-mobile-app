@@ -38,7 +38,10 @@ class _AttendeeSearchScreenState extends State<AttendeeSearchScreen> {
 
   void _onChanged(String text) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300), () => _runSearch(text));
+    _debounce = Timer(
+      const Duration(milliseconds: 300),
+      () => _runSearch(text),
+    );
   }
 
   Future<void> _runSearch(String query) async {
@@ -52,8 +55,9 @@ class _AttendeeSearchScreenState extends State<AttendeeSearchScreen> {
   }
 
   Future<void> _toggleCheckIn(Attendee a) async {
-    final updated =
-        a.checkedIn ? await _repo.undoCheckIn(a.id) : await _repo.checkIn(a.id);
+    final updated = a.checkedIn
+        ? await _repo.undoCheckIn(a.id)
+        : await _repo.checkIn(a.id);
     if (!mounted) return;
     setState(() {
       final i = _results.indexWhere((x) => x.id == updated.id);
@@ -61,9 +65,11 @@ class _AttendeeSearchScreenState extends State<AttendeeSearchScreen> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(updated.checkedIn
-            ? '${updated.name} checked in'
-            : 'Check-in undone for ${updated.name}'),
+        content: Text(
+          updated.checkedIn
+              ? '${updated.name} checked in'
+              : 'Check-in undone for ${updated.name}',
+        ),
       ),
     );
   }
@@ -101,7 +107,7 @@ class _AttendeeSearchScreenState extends State<AttendeeSearchScreen> {
     }
     return ListView.separated(
       itemCount: _results.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final a = _results[index];
         return Card(

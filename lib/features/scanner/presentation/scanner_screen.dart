@@ -1,188 +1,414 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
+import 'dart:async';
 
-import 'package:biletflow/core/router/app_routes.dart';
-import 'package:biletflow/features/events/presentation/events_controller.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:biletflow/core/design/app_theme.dart';
+import 'package:biletflow/core/l10n/app_strings.dart';
+import 'package:biletflow/features/check_in/data/demo_admission_store.dart';
+import 'package:biletflow/features/events/presentation/event_attendees.dart';
+import 'package:biletflow/features/events/presentation/event_selection_screen.dart';
 import 'package:biletflow/features/scanner/domain/scan_result.dart';
 import 'package:biletflow/features/scanner/presentation/scanner_controller.dart';
 
-/// Step 3 of the flow: point the camera at a ticket.
-///
-/// Layout is intentionally plain -- a camera preview, the current verdict as
-/// text, and a manual-entry field so the flow is testable on a simulator with
-/// no camera.
+String scanHeadline(ScanOutcome outcome) => switch (outcome) {
+  ScanOutcome.admitted => 'Admitted',
+  ScanOutcome.alreadyUsed => 'Already used',
+  ScanOutcome.invalid => 'Invalid ticket',
+  ScanOutcome.wrongEvent => 'Wrong event',
+  ScanOutcome.cancelled => 'Cancelled',
+  ScanOutcome.refunded => 'Refunded',
+  ScanOutcome.campaign => 'Campaign QR rejected',
+  ScanOutcome.failed => 'Verification unavailable',
+};
+
 class ScannerScreen extends ConsumerStatefulWidget {
   const ScannerScreen({required this.eventId, super.key});
-
-  /// Taken from the route path, so the screen works when opened via deep link
-  /// before [selectedEventProvider] has been populated.
   final String eventId;
-
   @override
   ConsumerState<ScannerScreen> createState() => _ScannerScreenState();
 }
 
-class _ScannerScreenState extends ConsumerState<ScannerScreen> {
-  final MobileScannerController _cameraController = MobileScannerController(
-    detectionSpeed: DetectionSpeed.noDuplicates,
-    formats: const <BarcodeFormat>[BarcodeFormat.qrCode, BarcodeFormat.code128],
+class _ScannerScreenState extends ConsumerState<ScannerScreen>
+    with WidgetsBindingObserver {
+  final _camera = MobileScannerController(
+    autoStart: false,
+    detectionSpeed: DetectionSpeed.normal,
+    formats: const [BarcodeFormat.qrCode],
   );
-  final TextEditingController _manualController = TextEditingController();
-
+  final _manual = TextEditingController();
+  bool _cameraFailed = false;
+  bool _starting = false;
+  bool _foreground = true;
+  String? _manualError;
   @override
-  void dispose() {
-    _manualController.dispose();
-    _cameraController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ref.read(scannerControllerProvider) is ScanIdle) {
+        unawaited(_start());
+      }
+    });
   }
 
-  void _onDetect(BarcodeCapture capture) {
-    final code = capture.barcodes
-        .map((barcode) => barcode.rawValue)
-        .firstWhere(
-          (value) => value != null && value.isNotEmpty,
-          orElse: () => null,
-        );
-    if (code != null) {
-      ref.read(scannerControllerProvider.notifier).submit(code);
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) {
+      unawaited(_stop());
+    } else if (ref.read(scannerControllerProvider) is ScanIdle) {
+      unawaited(_start());
+    }
+  }
+
+  Future<void> _start() async {
+    if (_starting || !mounted || !_foreground) return;
+    _starting = true;
+    try {
+      await _camera.start();
+      if (!mounted || !_foreground) {
+        await _camera.stop();
+        return;
+      }
+      setState(() => _cameraFailed = false);
+    } on Object {
+      if (mounted) setState(() => _cameraFailed = true);
+    } finally {
+      _starting = false;
+    }
+  }
+
+  Future<void> _stop() async {
+    try {
+      await _camera.stop();
+    } on Object {
+      /* Camera may not have initialized on a simulator. */
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final scanState = ref.watch(scannerControllerProvider);
-    final event = ref.watch(selectedEventProvider);
-    final title = event?.name ?? 'Event ${widget.eventId}';
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _manual.dispose();
+    unawaited(_camera.dispose());
+    super.dispose();
+  }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go(AppRoutes.events),
+  Future<void> _submit(String code) async {
+    if (!mounted || ref.read(scannerControllerProvider) is ScanVerifying) {
+      return;
+    }
+    if (code.trim().isEmpty) {
+      setState(() => _manualError = context.tr('Ticket code is required.'));
+      return;
+    }
+    setState(() => _manualError = null);
+    FocusScope.of(context).unfocus();
+    unawaited(_stop());
+    await ref
+        .read(scannerControllerProvider.notifier)
+        .submit(code, force: true);
+  }
+
+  void _next() {
+    _manual.clear();
+    setState(() => _manualError = null);
+    ref.read(scannerControllerProvider.notifier).reset();
+    unawaited(_start());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scan = ref.watch(scannerControllerProvider);
+    ref.listen<ScanState>(scannerControllerProvider, (_, next) {
+      if (next is ScanCompleted) {
+        unawaited(_stop());
+        unawaited(
+          next.result.outcome.allowsEntry
+              ? HapticFeedback.lightImpact()
+              : HapticFeedback.vibrate(),
+        );
+      }
+    });
+    final idle = scan is ScanIdle;
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(
+          context.tr('Ready to scan'),
+          style: Theme.of(context).textTheme.headlineSmall,
         ),
-        actions: <Widget>[
-          IconButton(
-            icon: const Icon(Icons.flashlight_on),
-            tooltip: 'Toggle torch',
-            onPressed: _cameraController.toggleTorch,
-          ),
-          IconButton(
-            icon: const Icon(Icons.cameraswitch),
-            tooltip: 'Switch camera',
-            onPressed: _cameraController.switchCamera,
-          ),
-        ],
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          SizedBox(
-            height: 260,
-            child: MobileScanner(
-              controller: _cameraController,
-              onDetect: _onDetect,
-              errorBuilder: (context, error) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    'Camera unavailable: ${error.errorCode.name}.\n'
-                    'Use manual entry below.',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const Divider(height: 1),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  _ScanStateView(state: scanState),
-                  const SizedBox(height: 24),
-                  const Text('Manual entry (for testing without a camera)'),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _manualController,
-                    decoration: const InputDecoration(
-                      labelText: 'Ticket code',
-                      hintText: 'e.g. TCK-1001, TCK-USED, TCK-OTHER',
-                    ),
-                    onSubmitted: _submitManual,
-                  ),
-                  const SizedBox(height: 8),
-                  ElevatedButton(
-                    onPressed: () => _submitManual(_manualController.text),
-                    child: const Text('Verify code'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: () {
-                      _manualController.clear();
-                      ref.read(scannerControllerProvider.notifier).reset();
+        const SizedBox(height: 8),
+        Text(
+          context.tr('Position the ticket QR code inside the frame.'),
+          style: const TextStyle(color: Brand.muted),
+        ),
+        const SizedBox(height: 16),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: SizedBox(
+            height: 240,
+            child: ColoredBox(
+              color: Brand.ink,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  MobileScanner(
+                    controller: _camera,
+                    onDetect: (capture) {
+                      if (!idle || !_foreground) return;
+                      for (final barcode in capture.barcodes) {
+                        final code = barcode.rawValue;
+                        if (code != null && code.isNotEmpty) {
+                          unawaited(_submit(code));
+                          break;
+                        }
+                      }
                     },
-                    child: const Text('Reset scanner'),
+                    errorBuilder: (_, _) => _cameraError(),
                   ),
+                  if (_cameraFailed) _cameraError(),
+                  if (!_cameraFailed && idle)
+                    IgnorePointer(
+                      child: Center(
+                        child: Container(
+                          width: 180,
+                          height: 180,
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: Brand.warmOrange,
+                              width: 3,
+                            ),
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (!idle)
+                    ColoredBox(
+                      color: Brand.ink,
+                      child: Center(
+                        child: Icon(
+                          scan is ScanVerifying
+                              ? Icons.hourglass_top
+                              : Icons.qr_code_2,
+                          color: Colors.white,
+                          size: 64,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
           ),
+        ),
+        ValueListenableBuilder<MobileScannerState>(
+          valueListenable: _camera,
+          builder: (context, camera, _) => Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                tooltip: context.tr('Toggle torch'),
+                onPressed:
+                    idle &&
+                        camera.isRunning &&
+                        camera.torchState != TorchState.unavailable
+                    ? () async {
+                        try {
+                          await _camera.toggleTorch();
+                        } on Object {
+                          /* Unsupported hardware. */
+                        }
+                      }
+                    : null,
+                icon: Icon(
+                  camera.torchState == TorchState.on
+                      ? Icons.flash_on
+                      : Icons.flash_off,
+                ),
+              ),
+              IconButton(
+                tooltip: context.tr('Switch camera'),
+                onPressed: idle && camera.isRunning
+                    ? () async {
+                        try {
+                          await _camera.switchCamera();
+                        } on Object {
+                          /* Simulator may not expose a second camera. */
+                        }
+                      }
+                    : null,
+                icon: const Icon(Icons.cameraswitch_outlined),
+              ),
+            ],
+          ),
+        ),
+        if (scan is ScanVerifying) ...[
+          const LinearProgressIndicator(),
+          const SizedBox(height: 12),
+          Text(context.tr('Verifying…')),
+        ],
+        if (scan is ScanCompleted) _result(scan.result),
+        if (idle) ...[
+          const SizedBox(height: 12),
+          Text(
+            context.tr('Manual entry'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _manual,
+            autocorrect: false,
+            textInputAction: TextInputAction.go,
+            decoration: InputDecoration(
+              labelText: context.tr('Ticket code'),
+              errorText: _manualError,
+              hintText: 'BF-1001',
+              prefixIcon: const Icon(Icons.confirmation_number_outlined),
+            ),
+            onSubmitted: _submit,
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton(
+            onPressed: () => _submit(_manual.text),
+            child: Text(context.tr('Verify code')),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _cameraError() => ColoredBox(
+    color: Brand.ink,
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.no_photography_outlined,
+              color: Colors.white,
+              size: 32,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              context.tr(
+                'Camera unavailable. Use manual entry or retry camera access.',
+              ),
+              style: const TextStyle(color: Colors.white),
+              textAlign: TextAlign.center,
+            ),
+            Text(
+              context.tr(
+                'If camera access is denied, enable it in system settings.',
+              ),
+              style: const TextStyle(color: Colors.white, fontSize: 12),
+              textAlign: TextAlign.center,
+            ),
+            TextButton(
+              onPressed: _start,
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              child: Text(context.tr('Retry camera')),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  Widget _result(ScanResult result) {
+    final store = ref.read(admissionStoreProvider.notifier);
+    final tickets = ref
+        .watch(admissionStoreProvider)
+        .tickets
+        .where(
+          (t) =>
+              t.eventId == widget.eventId &&
+              (t.id.split(':').last == result.code.toUpperCase() ||
+                  (result.code.toUpperCase() == 'TCK-1001' &&
+                      t.id.endsWith('BF-1001')) ||
+                  t.id == result.code),
+        );
+    final reversed =
+        result.outcome.allowsEntry &&
+        tickets.isNotEmpty &&
+        !tickets.first.checkedIn;
+    return Semantics(
+      liveRegion: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    reversed
+                        ? Icons.undo
+                        : result.outcome.allowsEntry
+                        ? Icons.check_circle
+                        : Icons.block,
+                    size: 40,
+                    color: result.outcome.allowsEntry
+                        ? const Color(0xFF21633F)
+                        : const Color(0xFF9B2626),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    context.tr(
+                      reversed
+                          ? 'Check-in reversed'
+                          : scanHeadline(result.outcome),
+                    ),
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  Text(
+                    context.tr(
+                      reversed
+                          ? 'Not checked in'
+                          : result.outcome.allowsEntry
+                          ? 'Demo check-in recorded'
+                          : result.outcome == ScanOutcome.failed
+                          ? 'No admission recorded'
+                          : 'Do not admit',
+                    ),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 12),
+                  SelectableText(result.code),
+                  if (result.holderName != null) Text(result.holderName!),
+                  if (result.ticketType != null) Text(result.ticketType!),
+                  if (result.seat != null)
+                    Text('${context.tr('Seat')}: ${result.seat}'),
+                  if (result.checkedInAt != null && !reversed)
+                    Text(eventDate(result.checkedInAt!)),
+                  if (result.outcome == ScanOutcome.failed)
+                    Text(context.tr(result.message)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+            onPressed: _next,
+            icon: const Icon(Icons.qr_code_scanner),
+            label: Text(context.tr('Scan next ticket')),
+          ),
+          if (result.outcome.allowsEntry &&
+              tickets.isNotEmpty &&
+              tickets.first.checkedIn &&
+              store.canUndo(widget.eventId))
+            TextButton.icon(
+              onPressed: () => reverseTicket(context, ref, tickets.first),
+              icon: const Icon(Icons.undo),
+              label: Text(context.tr('Undo')),
+            ),
         ],
       ),
     );
   }
-
-  void _submitManual(String value) {
-    // `force` so the same code can be re-tested repeatedly during development.
-    ref.read(scannerControllerProvider.notifier).submit(value, force: true);
-  }
-}
-
-/// Renders the scanner verdict as plain text -- colour/iconography is a
-/// styling decision the team can make later.
-class _ScanStateView extends StatelessWidget {
-  const _ScanStateView({required this.state});
-
-  final ScanState state;
-
-  @override
-  Widget build(BuildContext context) {
-    return switch (state) {
-      ScanIdle() => const Text('Ready — point the camera at a ticket.'),
-      ScanVerifying(:final code) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text('Verifying $code…'),
-          const SizedBox(height: 8),
-          const LinearProgressIndicator(),
-        ],
-      ),
-      ScanCompleted(:final result) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(_headline(result.outcome)),
-          const SizedBox(height: 4),
-          Text(result.message),
-          Text('Code: ${result.code}'),
-          if (result.holderName != null) Text('Holder: ${result.holderName}'),
-          if (result.ticketType != null) Text('Type: ${result.ticketType}'),
-          if (result.checkedInAt != null)
-            Text('Checked in: ${result.checkedInAt!.toLocal()}'),
-        ],
-      ),
-    };
-  }
-
-  static String _headline(ScanOutcome outcome) => switch (outcome) {
-    ScanOutcome.admitted => 'ADMITTED',
-    ScanOutcome.alreadyUsed => 'ALREADY USED',
-    ScanOutcome.invalid => 'INVALID TICKET',
-    ScanOutcome.wrongEvent => 'WRONG EVENT',
-    ScanOutcome.failed => 'CHECK FAILED',
-  };
 }

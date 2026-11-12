@@ -73,6 +73,23 @@ void main() {
     expect(state.errorMessage, isNotNull);
   });
 
+  test('restored demo session retains the signed-in identity', () async {
+    final storage = InMemoryTokenStorage();
+    final first = makeContainer(storage);
+    first.read(authControllerProvider);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await first
+        .read(authControllerProvider.notifier)
+        .signIn(email: 'aigerim@biletflow.test', password: 'secret');
+    final second = makeContainer(storage);
+    second.read(authControllerProvider);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(
+      second.read(authControllerProvider).user?.email,
+      'aigerim@biletflow.test',
+    );
+  });
+
   test('signOut clears the stored token', () async {
     final storage = InMemoryTokenStorage();
     final container = makeContainer(storage);

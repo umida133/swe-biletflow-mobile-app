@@ -1,95 +1,256 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
+import 'package:biletflow/core/design/app_theme.dart';
+import 'package:biletflow/core/l10n/app_strings.dart';
 import 'package:biletflow/features/auth/presentation/auth_controller.dart';
+import 'package:biletflow/shared/widgets/demo_banner.dart';
 
-/// Step 1 of the flow: staff sign-in.
-///
-/// Deliberately unstyled -- this exists to demonstrate the form -> controller
-/// -> router-redirect wiring. On success the router sends us to /events; this
-/// screen never calls `context.go` itself.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
-
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _obscure = true;
   @override
   void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
+    _email.dispose();
+    _password.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false)) {
-      return;
-    }
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    FocusScope.of(context).unfocus();
     await ref
         .read(authControllerProvider.notifier)
-        .signIn(
-          email: _emailController.text,
-          password: _passwordController.text,
-        );
+        .signIn(email: _email.text, password: _password.text);
   }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(authControllerProvider);
-
     return Scaffold(
-      appBar: AppBar(title: const Text('Sign in')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
+      appBar: AppBar(
+        title: Text(context.tr('Sign in')),
+        actions: const [LanguagePicker(), SizedBox(width: 16)],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            const DemoBanner(),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: AutofillGroup(
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SizedBox(height: 28),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Container(
+                                padding: const EdgeInsets.all(18),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [Brand.orange, Brand.warmOrange],
+                                  ),
+                                  borderRadius: BorderRadius.circular(22),
+                                ),
+                                child: const Icon(
+                                  Icons.confirmation_number_outlined,
+                                  size: 40,
+                                  color: Brand.ink,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            const Text(
+                              'BiletFlow',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 22,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              context.tr('Every entry, effortless.'),
+                              style: Theme.of(context).textTheme.headlineLarge,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              context.tr('Event staff access'),
+                              style: const TextStyle(color: Brand.muted),
+                            ),
+                            const SizedBox(height: 32),
+                            TextFormField(
+                              controller: _email,
+                              enabled: !state.isSubmitting,
+                              decoration: InputDecoration(
+                                labelText: context.tr('Email'),
+                                prefixIcon: const Icon(Icons.mail_outline),
+                              ),
+                              keyboardType: TextInputType.emailAddress,
+                              autofillHints: const [AutofillHints.username],
+                              autocorrect: false,
+                              textInputAction: TextInputAction.next,
+                              validator: (v) =>
+                                  RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                                      .hasMatch(v?.trim() ?? '')
+                                  ? null
+                                  : context.tr('Enter a valid email address.'),
+                            ),
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _password,
+                              enabled: !state.isSubmitting,
+                              decoration: InputDecoration(
+                                labelText: context.tr('Password'),
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                suffixIcon: IconButton(
+                                  tooltip: context.tr(
+                                    _obscure
+                                        ? 'Show password'
+                                        : 'Hide password',
+                                  ),
+                                  icon: Icon(
+                                    _obscure
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                  onPressed: () =>
+                                      setState(() => _obscure = !_obscure),
+                                ),
+                              ),
+                              obscureText: _obscure,
+                              autofillHints: const [AutofillHints.password],
+                              textInputAction: TextInputAction.done,
+                              onFieldSubmitted: (_) => _submit(),
+                              validator: (v) => (v?.length ?? 0) < 4
+                                  ? context.tr(
+                                      'Password must be at least 4 characters.',
+                                    )
+                                  : null,
+                            ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: state.isSubmitting ? null : _recover,
+                                child: Text(context.tr('Forgot password?')),
+                              ),
+                            ),
+                            if (state.errorMessage != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: Text(
+                                  context.tr(state.errorMessage!),
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.error,
+                                  ),
+                                  semanticsLabel: context.tr(
+                                    state.errorMessage!,
+                                  ),
+                                ),
+                              ),
+                            ElevatedButton(
+                              onPressed: state.isSubmitting ? null : _submit,
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Text(
+                                  context.tr(
+                                    state.isSubmitting
+                                        ? 'Signing in…'
+                                        : 'Sign in',
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            Text(
+                              context.tr(
+                                'Use any valid email and a password of 4+ characters. Demo check-ins reset when the app restarts.',
+                              ),
+                              style: const TextStyle(
+                                color: Brand.muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _recover() async {
+    final form = GlobalKey<FormState>();
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(context.tr('Password recovery')),
+        content: Form(
+          key: form,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                context.tr(
+                  'Recovery requires the backend. No email has been sent.',
+                ),
+              ),
+              const SizedBox(height: 16),
               TextFormField(
-                controller: _emailController,
-                decoration: const InputDecoration(labelText: 'Email'),
+                initialValue: _email.text,
                 keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                textInputAction: TextInputAction.next,
-                validator: (value) => (value == null || value.trim().isEmpty)
-                    ? 'Email is required'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _passwordController,
-                decoration: const InputDecoration(labelText: 'Password'),
-                obscureText: true,
-                textInputAction: TextInputAction.done,
-                onFieldSubmitted: (_) => _submit(),
-                validator: (value) => (value == null || value.isEmpty)
-                    ? 'Password is required'
-                    : null,
-              ),
-              const SizedBox(height: 24),
-              if (state.errorMessage != null) ...<Widget>[
-                Text(state.errorMessage!),
-                const SizedBox(height: 12),
-              ],
-              ElevatedButton(
-                onPressed: state.isSubmitting ? null : _submit,
-                child: Text(state.isSubmitting ? 'Signing in…' : 'Sign in'),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Stub auth: any email containing "@" with a 4+ character '
-                'password is accepted.',
+                decoration: InputDecoration(labelText: context.tr('Email')),
+                validator: (v) =>
+                    RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                        .hasMatch(v?.trim() ?? '')
+                    ? null
+                    : context.tr('Enter a valid email address.'),
               ),
             ],
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(context.tr('Close')),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(dialogContext);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      context.tr(
+                        'Recovery requires the backend. No email has been sent.',
+                      ),
+                    ),
+                  ),
+                );
+              }
+            },
+            child: Text(context.tr('Continue')),
+          ),
+        ],
       ),
     );
   }

@@ -1,102 +1,352 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-
+import 'package:biletflow/core/design/app_theme.dart';
+import 'package:biletflow/core/l10n/app_strings.dart';
 import 'package:biletflow/core/router/app_routes.dart';
 import 'package:biletflow/features/auth/presentation/auth_controller.dart';
+import 'package:biletflow/features/check_in/data/demo_admission_store.dart';
 import 'package:biletflow/features/events/domain/event.dart';
 import 'package:biletflow/features/events/presentation/events_controller.dart';
-import 'package:biletflow/shared/widgets/async_value_view.dart';
+import 'package:biletflow/shared/widgets/demo_banner.dart';
 
-/// Step 2 of the flow: pick which event's tickets to verify.
-///
-/// Tapping a row writes the choice to [selectedEventProvider] *and* navigates
-/// to a URL containing the event id -- the provider drives in-app state, the
-/// URL keeps the scanner deep-linkable.
-class EventSelectionScreen extends ConsumerWidget {
+String phaseLabel(EventPhase phase) => switch (phase) {
+  EventPhase.active => 'Active',
+  EventPhase.upcoming => 'Upcoming',
+  EventPhase.completed => 'Completed',
+  EventPhase.cancelled => 'Cancelled',
+};
+String eventDate(DateTime date) {
+  final kzt = date.toUtc().add(const Duration(hours: 5));
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(kzt.day)}.${two(kzt.month)}.${kzt.year} · ${two(kzt.hour)}:${two(kzt.minute)} (UTC+5)';
+}
+
+class EventSelectionScreen extends ConsumerStatefulWidget {
   const EventSelectionScreen({super.key});
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final events = ref.watch(eventsControllerProvider);
-    final user = ref.watch(authControllerProvider).user;
+  ConsumerState<EventSelectionScreen> createState() =>
+      _EventSelectionScreenState();
+}
 
+class _EventSelectionScreenState extends ConsumerState<EventSelectionScreen> {
+  String _query = '';
+  EventPhase? _phase;
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<String?>(authControllerProvider.select((s) => s.errorMessage), (
+      _,
+      next,
+    ) {
+      if (next != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(context.tr(next))));
+      }
+    });
+    final events = ref.watch(eventsControllerProvider);
+    final admissions = ref.watch(admissionStoreProvider);
+    final user = ref.watch(authControllerProvider).user;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Select event'),
-        actions: <Widget>[
+        title: Text(context.tr('Select event')),
+        actions: [
           IconButton(
+            tooltip: context.tr('Reload'),
+            icon: const Icon(Icons.refresh),
             onPressed: () =>
                 ref.read(eventsControllerProvider.notifier).refresh(),
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Reload',
           ),
           IconButton(
-            onPressed: () =>
-                ref.read(authControllerProvider.notifier).signOut(),
+            tooltip: context.tr('Account'),
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: _account,
+          ),
+          IconButton(
+            tooltip: context.tr('Sign out'),
             icon: const Icon(Icons.logout),
-            tooltip: 'Sign out',
+            onPressed: () async {
+              await ref.read(authControllerProvider.notifier).signOut();
+            },
           ),
         ],
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (user != null)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text('Signed in as ${user.email}'),
-            ),
-          Expanded(
-            child: AsyncValueView<List<Event>>(
-              value: events,
-              onRetry: () =>
-                  ref.read(eventsControllerProvider.notifier).refresh(),
-              builder: (context, data) {
-                if (data.isEmpty) {
-                  return const Center(
-                    child: Text('No events assigned to you.'),
-                  );
-                }
-                return ListView.separated(
-                  itemCount: data.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final event = data[index];
-                    return ListTile(
-                      title: Text(event.name),
-                      subtitle: Text(
-                        '${event.venue} • ${_formatStart(event.startsAt)}\n'
-                        '${event.ticketsCheckedIn}/${event.ticketsIssued} '
-                        'checked in',
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: () =>
+              ref.read(eventsControllerProvider.notifier).refresh(),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const DemoBanner(),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            context.tr('Your events'),
+                            style: Theme.of(context).textTheme.headlineLarge,
+                          ),
+                          Text(
+                            context.tr(
+                              'Only events assigned to you appear here.',
+                            ),
+                            style: const TextStyle(color: Brand.muted),
+                          ),
+                          if (user != null)
+                            Text(
+                              '${context.tr('Signed in as')} ${user.email}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Brand.muted,
+                              ),
+                            ),
+                          const SizedBox(height: 20),
+                          TextField(
+                            onChanged: (v) =>
+                                setState(() => _query = v.toLowerCase().trim()),
+                            decoration: InputDecoration(
+                              hintText: context.tr('Search events'),
+                              prefixIcon: const Icon(Icons.search),
+                            ),
+                          ),
+                        ],
                       ),
-                      isThreeLine: true,
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _openScanner(context, ref, event),
+                    ),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Row(
+                        children: [
+                          for (final phase in [null, ...EventPhase.values])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(
+                                  context.tr(
+                                    phase == null ? 'All' : phaseLabel(phase),
+                                  ),
+                                ),
+                                selected: _phase == phase,
+                                onSelected: (_) =>
+                                    setState(() => _phase = phase),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                ),
+              ),
+              events.when(
+                loading: () => const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (_, _) => SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: FilledButton(
+                      onPressed: () =>
+                          ref.read(eventsControllerProvider.notifier).refresh(),
+                      child: Text(context.tr('Try again')),
+                    ),
+                  ),
+                ),
+                data: (all) {
+                  final data = all
+                      .where(
+                        (e) =>
+                            (_phase == null || e.phase == _phase) &&
+                            '${e.name} ${e.venue}'.toLowerCase().contains(
+                              _query,
+                            ),
+                      )
+                      .toList();
+                  if (data.isEmpty) {
+                    return SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            context.tr(
+                              all.isEmpty
+                                  ? 'No events assigned to you.'
+                                  : 'No matching events',
+                            ),
+                          ),
+                        ),
+                      ),
                     );
-                  },
-                );
-              },
-            ),
+                  }
+                  return SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    sliver: SliverList.separated(
+                      itemCount: data.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 14),
+                      itemBuilder: (context, i) {
+                        final event = data[i];
+                        final tickets = admissions.tickets
+                            .where((t) => t.eventId == event.id)
+                            .toList();
+                        final checked = tickets
+                            .where((t) => t.checkedIn)
+                            .length;
+                        return Card(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () {
+                              ref
+                                  .read(selectedEventProvider.notifier)
+                                  .select(event);
+                              context.goNamed(
+                                AppRoutes.scannerName,
+                                pathParameters: {'eventId': event.id},
+                              );
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Wrap(
+                                    spacing: 12,
+                                    runSpacing: 8,
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: Brand.pale,
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                        ),
+                                        child: const Icon(
+                                          Icons.local_activity_outlined,
+                                          color: Brand.ink,
+                                        ),
+                                      ),
+                                      Chip(
+                                        label: Text(
+                                          context.tr(phaseLabel(event.phase)),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    event.name,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    event.venue,
+                                    style: const TextStyle(color: Brand.muted),
+                                  ),
+                                  Text(
+                                    eventDate(event.startsAt),
+                                    style: const TextStyle(
+                                      color: Brand.muted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  LinearProgressIndicator(
+                                    value: tickets.isEmpty
+                                        ? 0
+                                        : checked / tickets.length,
+                                    minHeight: 6,
+                                    borderRadius: BorderRadius.circular(8),
+                                    backgroundColor: Brand.pale,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '$checked / ${tickets.length} ${context.tr('Checked in')}',
+                                        ),
+                                      ),
+                                      const Icon(Icons.arrow_forward, size: 20),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
-  void _openScanner(BuildContext context, WidgetRef ref, Event event) {
-    ref.read(selectedEventProvider.notifier).select(event);
-    context.goNamed(
-      AppRoutes.scannerName,
-      pathParameters: <String, String>{'eventId': event.id},
+  void _account() {
+    final user = ref.read(authControllerProvider).user;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.tr('Account'),
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 16),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const CircleAvatar(
+                    backgroundColor: Brand.pale,
+                    child: Icon(Icons.person_outline),
+                  ),
+                  title: Text(user?.name ?? ''),
+                  subtitle: Text(user?.email ?? ''),
+                ),
+                Text(context.tr('Event admin')),
+                const Divider(height: 32),
+                Wrap(
+                  spacing: 16,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(context.tr('Language')),
+                    const LanguagePicker(),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  context.tr(
+                    'Use any valid email and a password of 4+ characters. Demo check-ins reset when the app restarts.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
-  }
-
-  static String _two(int value) => value.toString().padLeft(2, '0');
-
-  static String _formatStart(DateTime startsAt) {
-    final local = startsAt.toLocal();
-    return '${local.year}-${_two(local.month)}-${_two(local.day)} '
-        '${_two(local.hour)}:${_two(local.minute)}';
   }
 }

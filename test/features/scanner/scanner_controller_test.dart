@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -118,6 +120,34 @@ void main() {
     expect(container.read(scannerControllerProvider), isA<ScanIdle>());
   });
 
+  test(
+    'late response cannot overwrite a session after switching away and back',
+    () async {
+      final repository = _DeferredTicketRepository();
+      final container = ProviderContainer(
+        overrides: [ticketRepositoryProvider.overrideWithValue(repository)],
+      );
+      addTearDown(container.dispose);
+      final selection = container.read(selectedEventProvider.notifier);
+      selection.select(event);
+      final controller = container.read(scannerControllerProvider.notifier);
+      final pending = controller.submit('BF-1001');
+      selection.clear();
+      expect(container.read(scannerControllerProvider), isA<ScanIdle>());
+      selection.select(event);
+      expect(container.read(scannerControllerProvider), isA<ScanIdle>());
+      repository.result.complete(
+        const ScanResult(
+          code: 'BF-1001',
+          outcome: ScanOutcome.admitted,
+          message: 'Admitted',
+        ),
+      );
+      await pending;
+      expect(container.read(scannerControllerProvider), isA<ScanIdle>());
+    },
+  );
+
   test('switching events clears the scan history', () async {
     final container = makeContainer();
     final otherEvent = Event(
@@ -139,6 +169,13 @@ void main() {
     final state = container.read(scannerControllerProvider) as ScanCompleted;
     expect(state.result.code, 'TCK-1001');
   });
+}
+
+class _DeferredTicketRepository implements TicketRepository {
+  final result = Completer<ScanResult>();
+  @override
+  Future<ScanResult> verify({required String eventId, required String code}) =>
+      result.future;
 }
 
 /// Fails the first verification (as if offline), then admits every code.
