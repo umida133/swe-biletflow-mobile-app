@@ -8,11 +8,6 @@ import 'package:biletflow/features/scanner/domain/scan_result.dart';
 
 const _logger = AppLogger('scanner');
 
-/// Drives one scanning session, always against whichever event is currently
-/// selected.
-///
-/// `build` watches [selectedEventProvider], so switching events re-runs it and
-/// wipes the per-session scan history -- two events can never share one.
 class ScannerController extends Notifier<ScanState> {
   /// Codes already handled this session. The camera re-detects the same QR
   /// many times a second; without this, each one would fire a request.
@@ -71,8 +66,11 @@ class ScannerController extends Notifier<ScanState> {
       state = ScanCompleted(
         ScanResult(
           code: code,
-          outcome: ScanOutcome.failed,
-          message: error.message,
+          outcome: error.isOffline ? ScanOutcome.offline : ScanOutcome.failed,
+          message: error.isOffline
+              ? 'No internet connection. Check Wi-Fi or mobile data, then '
+                    'scan again.'
+              : error.message,
         ),
       );
     }

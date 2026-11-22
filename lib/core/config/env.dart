@@ -59,6 +59,11 @@ final class Env {
   static bool get enableHttpLogging =>
       dotenv.getBool('ENABLE_HTTP_LOGGING', fallback: false);
 
+  /// Serve built-in sample data instead of calling the backend. On by default
+  /// so the app runs before the API exists; set to false to go live.
+  static bool get useStubData =>
+      dotenv.getBool('USE_STUB_DATA', fallback: true);
+
   static bool get enableOfflineScan =>
       dotenv.getBool('ENABLE_OFFLINE_SCAN', fallback: false);
 

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:biletflow/core/router/app_routes.dart';
+import 'package:biletflow/features/attendees/presentation/attendee_search_screen.dart';
 import 'package:biletflow/features/auth/domain/auth_state.dart';
 import 'package:biletflow/features/auth/presentation/auth_controller.dart';
 import 'package:biletflow/features/events/presentation/event_selection_screen.dart';
@@ -73,6 +74,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: AppRoutes.scannerName,
             builder: (context, state) =>
                 EventWorkspace(eventId: state.pathParameters['eventId'] ?? ''),
+          ),
+          GoRoute(
+            path: AppRoutes.attendeeSearchPath,
+            name: AppRoutes.attendeeSearchName,
+            builder: (context, state) => AttendeeSearchScreen(
+              eventId: state.pathParameters['eventId'] ?? '',
+            ),
           ),
         ],
       ),

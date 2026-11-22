@@ -3,7 +3,18 @@ import 'package:dio/dio.dart';
 /// Every network failure surfaces to the UI as one of these, so feature code
 /// never has to know about Dio.
 class ApiException implements Exception {
-  const ApiException(this.message, {this.statusCode, this.cause});
+  const ApiException(
+    this.message, {
+    this.statusCode,
+    this.cause,
+    this.isOffline = false,
+  });
+
+  /// The [ApiException] behind [error]: the one [apiClientProvider]'s
+  /// interceptor attached, or a fresh mapping for a bare Dio client.
+  factory ApiException.unwrap(DioException error) => error.error is ApiException
+      ? error.error! as ApiException
+      : ApiException.fromDio(error);
 
   /// Maps a raw [DioException] onto a message that is safe to show a user.
   factory ApiException.fromDio(DioException error) {
@@ -23,7 +34,18 @@ class ApiException implements Exception {
       DioExceptionType.unknown => 'Something went wrong.',
     };
 
-    return ApiException(message, statusCode: status, cause: error);
+    return ApiException(
+      message,
+      statusCode: status,
+      cause: error,
+      isOffline: switch (error.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.connectionError => true,
+        _ => false,
+      },
+    );
   }
 
   static String _messageForStatus(int? status) => switch (status) {
@@ -38,6 +60,10 @@ class ApiException implements Exception {
   final String message;
   final int? statusCode;
   final Object? cause;
+
+  /// True when the request never reached the backend (no network, or it timed
+  /// out), as opposed to the backend answering with an error.
+  final bool isOffline;
 
   /// True when the backend rejected our credentials -- the auth layer uses
   /// this to force a sign-out.

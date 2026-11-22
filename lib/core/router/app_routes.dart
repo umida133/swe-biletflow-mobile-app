@@ -20,4 +20,12 @@ final class AppRoutes {
   static const String scannerName = 'scanner';
 
   static String scannerFor(String eventId) => '$events/$eventId/scan';
+
+  /// A sibling of the scanner route, not a child: a child would keep the
+  /// scanner mounted underneath, with the camera still running.
+  static const String attendeeSearchPath = ':eventId/scan/search';
+  static const String attendeeSearchName = 'attendeeSearch';
+
+  static String attendeeSearchFor(String eventId) =>
+      '${scannerFor(eventId)}/search';
 }

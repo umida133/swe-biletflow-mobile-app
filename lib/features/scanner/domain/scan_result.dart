@@ -17,7 +17,10 @@ enum ScanOutcome {
   refunded,
   campaign,
 
-  /// Verification could not be completed (network, server error).
+  /// The device could not reach the backend (no network, or timed out).
+  offline,
+
+  /// Verification could not be completed (server error, unexpected reply).
   failed;
 
   bool get allowsEntry => this == ScanOutcome.admitted;

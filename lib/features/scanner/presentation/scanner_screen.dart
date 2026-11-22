@@ -20,8 +20,13 @@ String scanHeadline(ScanOutcome outcome) => switch (outcome) {
   ScanOutcome.cancelled => 'Cancelled',
   ScanOutcome.refunded => 'Refunded',
   ScanOutcome.campaign => 'Campaign QR rejected',
+  ScanOutcome.offline => 'No connection',
   ScanOutcome.failed => 'Verification unavailable',
 };
+
+/// The check itself did not finish, so the ticket got no verdict.
+bool _checkIncomplete(ScanOutcome outcome) =>
+    outcome == ScanOutcome.offline || outcome == ScanOutcome.failed;
 
 class ScannerScreen extends ConsumerStatefulWidget {
   const ScannerScreen({required this.eventId, super.key});
@@ -351,6 +356,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                         ? Icons.undo
                         : result.outcome.allowsEntry
                         ? Icons.check_circle
+                        : result.outcome == ScanOutcome.offline
+                        ? Icons.wifi_off
                         : Icons.block,
                     size: 40,
                     color: result.outcome.allowsEntry
@@ -372,7 +379,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                           ? 'Not checked in'
                           : result.outcome.allowsEntry
                           ? 'Demo check-in recorded'
-                          : result.outcome == ScanOutcome.failed
+                          : _checkIncomplete(result.outcome)
                           ? 'No admission recorded'
                           : 'Do not admit',
                     ),
@@ -386,7 +393,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                     Text('${context.tr('Seat')}: ${result.seat}'),
                   if (result.checkedInAt != null && !reversed)
                     Text(eventDate(result.checkedInAt!)),
-                  if (result.outcome == ScanOutcome.failed)
+                  if (_checkIncomplete(result.outcome))
                     Text(context.tr(result.message)),
                 ],
               ),

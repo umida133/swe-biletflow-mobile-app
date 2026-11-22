@@ -169,6 +169,40 @@ void main() {
     final state = container.read(scannerControllerProvider) as ScanCompleted;
     expect(state.result.code, 'TCK-1001');
   });
+
+  test(
+    'a check that never reached the backend reports no connection',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          ticketRepositoryProvider.overrideWithValue(
+            _OfflineTicketRepository(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(selectedEventProvider.notifier).select(event);
+
+      await container
+          .read(scannerControllerProvider.notifier)
+          .submit('TCK-1001');
+
+      final state = container.read(scannerControllerProvider) as ScanCompleted;
+      expect(state.result.outcome, ScanOutcome.offline);
+      expect(state.result.outcome.allowsEntry, isFalse);
+      expect(state.result.message, startsWith('No internet connection'));
+    },
+  );
+}
+
+class _OfflineTicketRepository implements TicketRepository {
+  @override
+  Future<ScanResult> verify({
+    required String eventId,
+    required String code,
+  }) async {
+    throw const ApiException('Could not reach BiletFlow.', isOffline: true);
+  }
 }
 
 class _DeferredTicketRepository implements TicketRepository {
@@ -178,7 +212,6 @@ class _DeferredTicketRepository implements TicketRepository {
       result.future;
 }
 
-/// Fails the first verification (as if offline), then admits every code.
 class _FlakyTicketRepository implements TicketRepository {
   int calls = 0;
 

@@ -185,6 +185,11 @@ const _strings = <String, List<String>>{
   'Refunded': ['Возвращён', 'Қайтарылған'],
   'Campaign QR rejected': ['Промо-QR отклонён', 'Науқан QR коды қабылданбады'],
   'Verification unavailable': ['Проверка недоступна', 'Тексеру қолжетімсіз'],
+  'No connection': ['Нет соединения', 'Байланыс жоқ'],
+  'No internet connection. Check Wi-Fi or mobile data, then scan again.': [
+    'Нет интернета. Проверьте Wi-Fi или мобильные данные и отсканируйте снова.',
+    'Интернет жоқ. Wi-Fi немесе мобильді деректі тексеріп, қайта сканерлеңіз.',
+  ],
   'Do not admit': ['Не пропускать', 'Кіруге рұқсат бермеңіз'],
   'Demo check-in recorded': ['Демо-вход отмечен', 'Демо кіру белгіленді'],
   'No admission recorded': ['Вход не отмечен', 'Кіру белгіленбеді'],
