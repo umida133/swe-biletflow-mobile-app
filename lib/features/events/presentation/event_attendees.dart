@@ -3,11 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:biletflow/core/design/app_theme.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
 import 'package:biletflow/core/network/api_exception.dart';
+import 'package:biletflow/core/config/env.dart';
+import 'package:biletflow/core/format/formatters.dart';
 import 'package:biletflow/features/check_in/data/demo_admission_store.dart';
+import 'package:biletflow/features/check_in/data/door_repository.dart';
 import 'package:biletflow/features/check_in/domain/admission_ticket.dart';
 import 'package:biletflow/features/events/presentation/event_selection_screen.dart';
+import 'package:biletflow/features/events/presentation/events_controller.dart';
+import 'package:biletflow/shared/widgets/ui_kit.dart';
 
-Future<void> reverseTicket(
+/// Asks for confirmation, reverses the check-in, and reports whether it worked.
+Future<bool> reverseTicket(
   BuildContext context,
   WidgetRef ref,
   AdmissionTicket ticket,
@@ -31,19 +37,16 @@ Future<void> reverseTicket(
       ],
     ),
   );
-  if (confirmed != true || !context.mounted) return;
+  if (confirmed != true || !context.mounted) return false;
   try {
-    final store = ref.read(admissionStoreProvider.notifier);
-    store.undo(
-      eventId: ticket.eventId,
-      ticketId: ticket.id,
-      actor: store.actor,
-    );
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(context.tr('Check-in reversed'))));
+    await ref.read(doorActionsProvider).undo(ticket);
+    if (!context.mounted) return true;
+    showMessage(context, 'Check-in reversed');
+    return true;
   } on ApiException catch (e) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(context.tr(e.message))));
+    if (!context.mounted) return false;
+    showError(context, e);
+    return false;
   }
 }
 
@@ -59,13 +62,21 @@ class _EventAttendeesState extends ConsumerState<EventAttendees> {
   String _filter = 'All';
   @override
   Widget build(BuildContext context) {
-    final data = ref.watch(admissionStoreProvider);
-    final store = ref.read(admissionStoreProvider.notifier);
-    final results = data.tickets
+    final async = ref.watch(admissionTicketsProvider(widget.eventId));
+    final event = ref.watch(selectedEventProvider);
+    final demo = Env.useStubData;
+    final connected =
+        !demo || ref.watch(admissionStoreProvider).connectionAvailable;
+    final canCheckIn = event?.canCheckIn ?? false;
+    final canUndo = event?.canUndo ?? false;
+    final manual = ref.watch(doorActionsProvider).manualCheckInAvailable;
+    final all = async.value ?? const <AdmissionTicket>[];
+    final results = all
         .where(
           (t) =>
-              t.eventId == widget.eventId &&
-              '${t.name} ${t.email} ${t.id}'.toLowerCase().contains(_query) &&
+              '${t.name} ${t.email} ${t.displayCode}'.toLowerCase().contains(
+                _query,
+              ) &&
               switch (_filter) {
                 'Checked in' => t.checkedIn,
                 'Not checked in' =>
@@ -112,8 +123,23 @@ class _EventAttendeesState extends ConsumerState<EventAttendees> {
           ),
         ),
         const SizedBox(height: 12),
+        if (!manual && canCheckIn)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Text(
+              context.tr('Check people in by scanning their ticket QR code.'),
+              style: const TextStyle(fontSize: 12, color: Brand.muted),
+            ),
+          ),
         Expanded(
-          child: results.isEmpty
+          child: async.isLoading && all.isEmpty
+              ? const LoadingView()
+              : async.hasError && all.isEmpty
+              ? ErrorView(
+                  error: async.error!,
+                  onRetry: () => ref.read(doorRefreshProvider.notifier).bump(),
+                )
+              : results.isEmpty
               ? Center(child: Text(context.tr('No attendees found')))
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -139,7 +165,11 @@ class _EventAttendeesState extends ConsumerState<EventAttendees> {
                                 CircleAvatar(
                                   backgroundColor: Brand.pale,
                                   foregroundColor: Brand.ink,
-                                  child: Text(t.name.substring(0, 1)),
+                                  child: Text(
+                                    t.name.isEmpty
+                                        ? '?'
+                                        : initials(t.name).substring(0, 1),
+                                  ),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -154,7 +184,7 @@ class _EventAttendeesState extends ConsumerState<EventAttendees> {
                               ],
                             ),
                             const SizedBox(height: 12),
-                            SelectableText(t.id.split(':').last),
+                            SelectableText(t.displayCode),
                             Text(
                               '${t.email}\n${t.type}',
                               style: const TextStyle(color: Brand.muted),
@@ -186,26 +216,31 @@ class _EventAttendeesState extends ConsumerState<EventAttendees> {
                                   label: Text(context.tr(status)),
                                 ),
                                 if (t.status == AdmissionStatus.valid &&
-                                    store.canCheckIn(t.eventId))
+                                    canCheckIn)
                                   if (t.checkedIn) ...[
-                                    if (store.canUndo(t.eventId))
+                                    if (canUndo)
                                       TextButton.icon(
-                                        onPressed: data.connectionAvailable
+                                        onPressed: connected
                                             ? () =>
                                                   reverseTicket(context, ref, t)
                                             : null,
                                         icon: const Icon(Icons.undo, size: 18),
                                         label: Text(context.tr('Undo')),
                                       ),
-                                  ] else
+                                  ] else if (manual)
                                     FilledButton(
-                                      onPressed: data.connectionAvailable
+                                      onPressed: connected
                                           ? () {
                                               try {
-                                                final result = store.verify(
-                                                  eventId: t.eventId,
-                                                  code: t.id,
-                                                );
+                                                final result = ref
+                                                    .read(
+                                                      admissionStoreProvider
+                                                          .notifier,
+                                                    )
+                                                    .verify(
+                                                      eventId: t.eventId,
+                                                      code: t.id,
+                                                    );
                                                 ScaffoldMessenger.of(
                                                   context,
                                                 ).showSnackBar(

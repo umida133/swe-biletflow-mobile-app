@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:biletflow/features/account/l10n/account_strings.dart';
+import 'package:biletflow/features/admin/l10n/admin_strings.dart';
+import 'package:biletflow/features/attendee/l10n/attendee_strings.dart';
+import 'package:biletflow/features/organizer/l10n/organizer_strings.dart';
+import 'package:biletflow/features/organizer_ops/l10n/organizer_ops_strings.dart';
+
 final localeProvider = NotifierProvider<LocaleController, Locale>(
   LocaleController.new,
 );
@@ -19,11 +25,67 @@ extension AppStrings on BuildContext {
         : code == 'kk'
         ? 1
         : -1;
-    return index < 0 ? key : _strings[key]?[index] ?? key;
+    return index < 0 ? key : _allStrings[key]?[index] ?? key;
   }
 }
 
+final _allStrings = <String, List<String>>{
+  ..._strings,
+  ...attendeeStrings,
+  ...organizerStrings,
+  ...organizerOpsStrings,
+  ...adminStrings,
+  ...accountStrings,
+};
+
 const _strings = <String, List<String>>{
+  'Check-in recorded': ['Вход отмечен', 'Кіру белгіленді'],
+  'Discover': ['Афиша', 'Іс-шаралар'],
+  'Organize': ['Организатор', 'Ұйымдастырушы'],
+  'Admin': ['Админ', 'Әкімші'],
+  'My tickets': ['Мои билеты', 'Менің билеттерім'],
+  'Check people in by scanning their ticket QR code.': [
+    'Отмечайте гостей, сканируя QR-код билета.',
+    'Қонақтарды билеттің QR кодын сканерлеп белгілеңіз.',
+  ],
+  'Sign in to your BiletFlow account': [
+    'Войдите в аккаунт BiletFlow',
+    'BiletFlow тіркелгіңізге кіріңіз',
+  ],
+  'The server took too long to respond. Check your connection.': [
+    'Сервер долго не отвечает. Проверьте соединение.',
+    'Сервер ұзақ жауап бермеді. Байланысты тексеріңіз.',
+  ],
+  'Could not reach BiletFlow. Check your connection.': [
+    'Не удалось связаться с BiletFlow. Проверьте соединение.',
+    'BiletFlow-мен байланыс орнамады. Байланысты тексеріңіз.',
+  ],
+  'Not found.': ['Не найдено.', 'Табылмады.'],
+  'You do not have access to this.': [
+    'У вас нет доступа.',
+    'Сізде қол жеткізу рұқсаты жоқ.',
+  ],
+  'Something went wrong.': ['Что-то пошло не так.', 'Бірдеңе дұрыс болмады.'],
+  'BiletFlow is having trouble. Try again shortly.': [
+    'У BiletFlow временные неполадки. Повторите позже.',
+    'BiletFlow-да уақытша ақау бар. Кейінірек қайталаңыз.',
+  ],
+  'Your session expired. Please sign in again.': [
+    'Сессия истекла. Войдите снова.',
+    'Сеанс аяқталды. Қайта кіріңіз.',
+  ],
+  'Page not found': ['Страница не найдена', 'Бет табылмады'],
+  'Back to home': ['На главную', 'Басты бетке'],
+  'No internet connection. The check-in may still have been recorded: check the attendee list before scanning again.':
+      [
+        'Нет соединения. Вход мог быть записан: проверьте список гостей, прежде чем сканировать снова.',
+        'Байланыс жоқ. Кіру жазылып кетуі мүмкін: қайта сканерлемес бұрын қонақтар тізімін тексеріңіз.',
+      ],
+  'This looks like the short ticket code. Check-in needs the full QR text, which starts with T1.':
+      [
+        'Это короткий код билета. Для входа нужен полный текст QR, он начинается с T1.',
+        'Бұл билеттің қысқа коды. Кіру үшін T1-ден басталатын толық QR мәтіні қажет.',
+      ],
   'Unable to clear the session. Please try again.': [
     'Не удалось выйти из аккаунта. Повторите попытку.',
     'Тіркелгіден шығу мүмкін емес. Қайта көріңіз.',

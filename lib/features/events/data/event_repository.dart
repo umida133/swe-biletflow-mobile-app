@@ -1,26 +1,37 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:biletflow/core/config/env.dart';
+import 'package:biletflow/core/network/api_call.dart';
 import 'package:biletflow/core/network/api_client.dart';
 import 'package:biletflow/features/events/domain/event.dart';
 
-class EventRepository {
-  const EventRepository(this._dio);
+/// Events the signed-in staff member can scan for.
+abstract interface class EventRepository {
+  factory EventRepository(Dio dio, {bool useStubData = true}) =>
+      useStubData ? const DemoEventRepository() : LiveEventRepository(dio);
 
-  // Wired and ready; becomes used the moment the stubbed methods below
-  // are swapped for their real requests.
-  // ignore: unused_field
+  Future<List<Event>> fetchAssignedEvents();
+}
+
+class LiveEventRepository implements EventRepository {
+  const LiveEventRepository(this._dio);
+
   final Dio _dio;
 
-  /// Events the signed-in staff member is assigned to.
-  ///
-  /// TODO(team): replace with GET /events once the endpoint lands.
-  Future<List<Event>> fetchAssignedEvents() async {
-    // final response = await _dio.get<List<dynamic>>('/events');
-    // return response.data!
-    //     .map((e) => Event.fromJson(e as Map<String, dynamic>))
-    //     .toList(growable: false);
+  /// `GET /me/assigned-events`: events where this user is an Event Admin.
+  @override
+  Future<List<Event>> fetchAssignedEvents() async => [
+    for (final json in await _dio.getList('/me/assigned-events'))
+      Event.fromJson(json),
+  ];
+}
 
+class DemoEventRepository implements EventRepository {
+  const DemoEventRepository();
+
+  @override
+  Future<List<Event>> fetchAssignedEvents() async {
     await Future<void>.delayed(const Duration(milliseconds: 500));
     final now = DateTime.now();
     return <Event>[
@@ -42,6 +53,7 @@ class EventRepository {
         address: 'Mangilik El Avenue 55, Astana',
         ticketsIssued: 5,
         ticketsCheckedIn: 1,
+        canUndo: false,
       ),
       Event(
         id: 'evt-003',
@@ -51,6 +63,8 @@ class EventRepository {
         phase: EventPhase.completed,
         ticketsIssued: 5,
         ticketsCheckedIn: 1,
+        canCheckIn: false,
+        canUndo: false,
       ),
       Event(
         id: 'evt-004',
@@ -60,11 +74,16 @@ class EventRepository {
         phase: EventPhase.cancelled,
         ticketsIssued: 5,
         ticketsCheckedIn: 1,
+        canCheckIn: false,
+        canUndo: false,
       ),
     ];
   }
 }
 
 final eventRepositoryProvider = Provider<EventRepository>((ref) {
-  return EventRepository(ref.watch(apiClientProvider));
+  return EventRepository(
+    ref.watch(apiClientProvider),
+    useStubData: Env.useStubData,
+  );
 });

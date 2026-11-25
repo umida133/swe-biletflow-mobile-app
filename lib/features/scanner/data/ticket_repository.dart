@@ -40,11 +40,12 @@ class LiveTicketRepository implements TicketRepository {
 
   final Dio _dio;
 
-  /// Verifies [code] against [eventId] and checks the holder in, via
-  /// POST /events/{eventId}/check-in.
+  /// Checks in the scanned [code] for [eventId] via `POST /checkin`.
   ///
-  /// Throws [ApiException] when the backend cannot be reached or answers with
-  /// an error.
+  /// The server decides everything. It answers 200 for an admitted ticket and
+  /// 409/422 with the verdict in `error.code` + `error.details` for the
+  /// rejections (already used, cancelled, wrong event, invalid, campaign).
+  /// Anything else (no network, 403, 5xx) throws [ApiException].
   @override
   Future<ScanResult> verify({
     required String eventId,
@@ -52,12 +53,37 @@ class LiveTicketRepository implements TicketRepository {
   }) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
-        '/events/$eventId/check-in',
-        data: <String, String>{'code': code},
+        '/checkin',
+        data: <String, String>{
+          'event_id': eventId,
+          'qr_payload': code,
+          'device_info': 'BiletFlow mobile',
+        },
       );
-      return ScanResult.fromJson(code, response.data!);
+      final body = response.data!;
+      return ScanResult.fromCheckIn(
+        code,
+        result: body['result'] as String? ?? 'valid',
+        message: body['message'] as String? ?? '',
+        ticket: body['ticket'] as Map<String, dynamic>?,
+      );
     } on DioException catch (error) {
-      throw ApiException.unwrap(error);
+      final failure = ApiException.unwrap(error);
+      final details = failure.details;
+      final result = details is Map
+          ? details['result'] as String?
+          : failure.code;
+      if (result != null && ScanResult.verdictCodes.contains(result)) {
+        return ScanResult.fromCheckIn(
+          code,
+          result: result,
+          message: failure.message,
+          ticket: details is Map
+              ? details['ticket'] as Map<String, dynamic>?
+              : null,
+        );
+      }
+      throw failure;
     }
   }
 }

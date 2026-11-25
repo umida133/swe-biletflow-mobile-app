@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:biletflow/app.dart';
 import 'package:biletflow/core/storage/token_storage.dart';
+import 'package:biletflow/shared/widgets/ui_kit.dart';
 
 import '../test_env.dart';
 
@@ -48,11 +49,11 @@ void main() {
       find.widgetWithText(TextFormField, 'Password'),
       'secret',
     );
-    await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Sign in'));
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
+    await tester.ensureVisible(find.widgetWithText(GradientButton, 'Sign in'));
+    await tester.tap(find.widgetWithText(GradientButton, 'Sign in'));
 
     await tester.pump(); // submit starts
-    expect(find.text('Signing in…'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 700)); // stub auth delay
     await tester.pump(); // router redirect

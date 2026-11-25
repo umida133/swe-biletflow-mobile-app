@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:biletflow/core/config/env.dart';
 import 'package:biletflow/core/design/app_theme.dart';
+import 'package:biletflow/core/router/app_routes.dart';
+import 'package:biletflow/shared/widgets/ui_kit.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
 import 'package:biletflow/features/auth/presentation/auth_controller.dart';
 import 'package:biletflow/shared/widgets/demo_banner.dart';
@@ -42,7 +46,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            const DemoBanner(),
+            if (Env.useStubData) const DemoBanner(),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
@@ -58,28 +62,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             const SizedBox(height: 28),
                             Align(
                               alignment: Alignment.centerLeft,
-                              child: Container(
-                                padding: const EdgeInsets.all(18),
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [Brand.orange, Brand.warmOrange],
-                                  ),
-                                  borderRadius: BorderRadius.circular(22),
-                                ),
-                                child: const Icon(
-                                  Icons.confirmation_number_outlined,
-                                  size: 40,
-                                  color: Brand.ink,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: Image.asset(
+                                  'assets/brand/logo.png',
+                                  width: 64,
+                                  height: 64,
+                                  semanticLabel: 'BiletFlow',
                                 ),
                               ),
                             ),
                             const SizedBox(height: 24),
-                            const Text(
+                            Text(
                               'BiletFlow',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 22,
-                              ),
+                              style: Theme.of(context).textTheme.titleLarge,
                             ),
                             const SizedBox(height: 8),
                             Text(
@@ -88,7 +84,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                             const SizedBox(height: 12),
                             Text(
-                              context.tr('Event staff access'),
+                              context.tr('Sign in to your BiletFlow account'),
                               style: const TextStyle(color: Brand.muted),
                             ),
                             const SizedBox(height: 32),
@@ -135,16 +131,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               autofillHints: const [AutofillHints.password],
                               textInputAction: TextInputAction.done,
                               onFieldSubmitted: (_) => _submit(),
-                              validator: (v) => (v?.length ?? 0) < 4
+                              validator: (v) =>
+                                  (v?.length ?? 0) < (Env.useStubData ? 4 : 1)
                                   ? context.tr(
-                                      'Password must be at least 4 characters.',
+                                      Env.useStubData
+                                          ? 'Password must be at least 4 characters.'
+                                          : 'Enter your password.',
                                     )
                                   : null,
                             ),
                             Align(
                               alignment: Alignment.centerRight,
                               child: TextButton(
-                                onPressed: state.isSubmitting ? null : _recover,
+                                onPressed: state.isSubmitting
+                                    ? null
+                                    : Env.useStubData
+                                    ? _recover
+                                    : () => context.push(
+                                        AppRoutes.forgotPassword,
+                                      ),
                                 child: Text(context.tr('Forgot password?')),
                               ),
                             ),
@@ -161,29 +166,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                 ),
                               ),
-                            ElevatedButton(
-                              onPressed: state.isSubmitting ? null : _submit,
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Text(
-                                  context.tr(
-                                    state.isSubmitting
-                                        ? 'Signing in…'
-                                        : 'Sign in',
-                                  ),
+                            GradientButton(
+                              onPressed: _submit,
+                              busy: state.isSubmitting,
+                              label: context.tr('Sign in'),
+                            ),
+                            if (!Env.useStubData) ...[
+                              const SizedBox(height: 12),
+                              OutlinedButton(
+                                onPressed: state.isSubmitting
+                                    ? null
+                                    : () => context.push(AppRoutes.register),
+                                child: Text(context.tr('Create account')),
+                              ),
+                            ],
+                            const SizedBox(height: 24),
+                            if (Env.useStubData)
+                              Text(
+                                context.tr(
+                                  'Use any valid email and a password of 4+ characters. Demo check-ins reset when the app restarts.',
+                                ),
+                                style: const TextStyle(
+                                  color: Brand.muted,
+                                  fontSize: 12,
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 24),
-                            Text(
-                              context.tr(
-                                'Use any valid email and a password of 4+ characters. Demo check-ins reset when the app restarts.',
-                              ),
-                              style: const TextStyle(
-                                color: Brand.muted,
-                                fontSize: 12,
-                              ),
-                            ),
                           ],
                         ),
                       ),

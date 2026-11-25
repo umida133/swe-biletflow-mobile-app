@@ -12,8 +12,6 @@ enum AppEnvironment {
       orElse: () => AppEnvironment.dev,
     );
   }
-
-  bool get isProd => this == AppEnvironment.prod;
 }
 
 /// Thrown when `.env` is missing keys the app cannot run without.
@@ -37,17 +35,19 @@ final class Env {
   const Env._();
 
   /// Keys that must be present for the app to boot.
-  static const List<String> _required = <String>[
-    'APP_ENV',
-    'API_BASE_URL',
-    'API_KEY',
-  ];
+  static const List<String> _required = <String>['APP_ENV', 'API_BASE_URL'];
 
   static AppEnvironment get environment =>
       AppEnvironment.parse(dotenv.get('APP_ENV', fallback: 'dev'));
 
-  static String get apiBaseUrl => dotenv.get('API_BASE_URL', fallback: '');
+  /// Server origin without a trailing slash or the `/api/v1` prefix.
+  static String get apiBaseUrl =>
+      dotenv.get('API_BASE_URL', fallback: '').replaceAll(RegExp(r'/+$'), '');
 
+  /// Every request goes under this prefix (backend contract v1).
+  static String get apiRoot => '$apiBaseUrl/api/v1';
+
+  /// Optional gateway key; sent as `X-Api-Key` only when set.
   static String get apiKey => dotenv.get('API_KEY', fallback: '');
 
   static Duration get connectTimeout =>
@@ -59,13 +59,10 @@ final class Env {
   static bool get enableHttpLogging =>
       dotenv.getBool('ENABLE_HTTP_LOGGING', fallback: false);
 
-  /// Serve built-in sample data instead of calling the backend. On by default
-  /// so the app runs before the API exists; set to false to go live.
+  /// Serve built-in sample data instead of calling the backend. Off unless
+  /// explicitly enabled, so a missing key can never turn on the fake login.
   static bool get useStubData =>
-      dotenv.getBool('USE_STUB_DATA', fallback: true);
-
-  static bool get enableOfflineScan =>
-      dotenv.getBool('ENABLE_OFFLINE_SCAN', fallback: false);
+      dotenv.getBool('USE_STUB_DATA', fallback: false);
 
   /// Fails fast at startup rather than at the first network call.
   static void assertConfigured() {

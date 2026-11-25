@@ -1,23 +1,33 @@
 # BiletFlow mobile check-in app
 
-A Flutter iOS/Android app for Event Admins, implemented against **BiletFlow SRS v0.3** (Initial Draft, 20 pages). The mobile scope follows sections 2.3, 4.8, 4.14, 7, 8 and UC4: event staff authenticate, select assigned events, verify tickets, find attendees, and record or reverse check-ins.
+A Flutter iOS/Android app for the whole BiletFlow platform. It talks to the BiletFlow backend (`/api/v1`) and has every web role in one app:
 
-**This version is a clearly labelled local demonstration. It does not authenticate real staff, validate ticket signatures, or synchronize with a server.** Demo records are held in memory and reset on sign-out or application restart. The demo identity is stored using the existing Keychain/Keystore token adapter. Passwords are never persisted. Interface language currently lasts for the application session.
+| Role | Where in the app | What it covers |
+| --- | --- | --- |
+| Attendee (everyone) | Discover, My tickets, Account | Public catalog and search, event page with ticket types, promo codes and seat holds, checkout (test payment), tickets with an offline QR, orders, cancel/refund requests, notifications, support cases, language, register / verify email / reset password |
+| Event Admin (door staff) | Check-in tab (appears when you are assigned to events) | Assigned events, camera + manual QR scan, server-side verdicts, attendee search, totals, undo, activity |
+| Organizer | Organize tab | Dashboard and analytics, create/edit/publish/cancel/duplicate events, ticket types, orders and refunds, attendees (CSV copy), staff, campaigns (+QR), audit timeline, paid-sales activation, organizer profile and payout accounts |
+| Platform admin | Admin tab | Users and events (suspend/reinstate), orders, payments, activation records, settings, CSV reports |
 
-The existing Flutter implementation is retained. React Native in section 9 of the SRS is a recommended stack, not a reason to replace this repository.
+The look follows the web app (serif headings, warm borders, red-to-orange gradient). Which tabs appear depends on the signed-in account's roles and event assignments.
 
-## Run
+## Run against the backend
 
 ```sh
-cp .env.example .env  # only if .env does not already exist
+cp .env.example .env        # API_BASE_URL=http://localhost:8000, USE_STUB_DATA=false
 flutter pub get
-flutter devices
-flutter run -d <iphone-simulator-id>
+flutter run -d chrome --web-port 3000   # 3000 and 5173 are in the backend default CORS_ORIGINS (macOS uses 5000 for AirPlay)
 ```
 
-The existing configuration loader requires `.env` as a bundled asset. Demo repositories make no backend requests. Use a valid email address and any password with at least four characters to enter the demo. This is simulated authentication, not a production password policy.
+Demo accounts (password `demo12345`): `attendee@`, `organizer@`, `eventadmin@`, `admin@` + `biletflow.kz`. On an Android emulator use `API_BASE_URL=http://10.0.2.2:8000`.
 
-Use the language menu on sign-in, or Account on the event list, for English, Қазақша and Русский. Event dates and activity timestamps explicitly display Kazakhstan time (UTC+5).
+Set `USE_STUB_DATA=true` for the old offline door-staff demo (described below). Only the check-in flow exists in demo mode.
+
+Live contract tests (need the backend running): `flutter test test/live --dart-define=LIVE_API=http://localhost:8000`.
+
+## Door-staff demo mode (`USE_STUB_DATA=true`)
+
+The sections below describe the offline demo of the Event Admin flow. It does not authenticate real staff or validate ticket signatures.
 
 ## Implemented mobile work
 
@@ -101,4 +111,3 @@ Still verify on physical iOS and Android devices: first camera-permission grant/
 - [Existing API client](lib/core/network/api_client.dart)
 - [Secure session storage](lib/core/storage/token_storage.dart)
 
-The older standalone attendee screen and fake repository are retained for compatibility tests; app navigation uses the event-scoped workspace and shared admission store.

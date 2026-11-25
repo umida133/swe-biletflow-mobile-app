@@ -20,8 +20,8 @@ class RouteErrorScreen extends StatelessWidget {
             Text('No route matches "$location".'),
             const SizedBox(height: 16),
             TextButton(
-              onPressed: () => context.go(AppRoutes.events),
-              child: const Text('Back to events'),
+              onPressed: () => context.go(AppRoutes.home),
+              child: const Text('Back to home'),
             ),
           ],
         ),

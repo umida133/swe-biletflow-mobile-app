@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:biletflow/core/logging/app_logger.dart';
 import 'package:biletflow/core/network/api_exception.dart';
+import 'package:biletflow/features/check_in/data/door_repository.dart';
 import 'package:biletflow/features/events/presentation/events_controller.dart';
 import 'package:biletflow/features/scanner/data/ticket_repository.dart';
 import 'package:biletflow/features/scanner/domain/scan_result.dart';
@@ -55,22 +56,28 @@ class ScannerController extends Notifier<ScanState> {
         return;
       }
       state = ScanCompleted(result);
-    } on ApiException catch (error) {
+      if (result.outcome.allowsEntry) {
+        ref.read(doorRefreshProvider.notifier).bump();
+      }
+    } on Object catch (error) {
       if (!ref.mounted || generation != _generation || _eventId != eventId) {
         return;
       }
       _logger.error('Verification failed', error);
+      final api = error is ApiException ? error : null;
       // No verdict was reached, so let the camera retry this code rather than
       // silently ignoring it for the rest of the session.
       _seen.remove(code);
       state = ScanCompleted(
         ScanResult(
           code: code,
-          outcome: error.isOffline ? ScanOutcome.offline : ScanOutcome.failed,
-          message: error.isOffline
-              ? 'No internet connection. Check Wi-Fi or mobile data, then '
-                    'scan again.'
-              : error.message,
+          outcome: (api?.isOffline ?? false)
+              ? ScanOutcome.offline
+              : ScanOutcome.failed,
+          message: (api?.isOffline ?? false)
+              ? 'No internet connection. The check-in may still have been '
+                    'recorded: check the attendee list before scanning again.'
+              : api?.message ?? 'Something went wrong.',
         ),
       );
     }

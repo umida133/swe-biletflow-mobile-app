@@ -10,6 +10,7 @@ class AdmissionTicket {
     this.status = AdmissionStatus.valid,
     this.checkedInAt,
     this.seat,
+    this.code,
   });
   final String id;
   final String eventId;
@@ -19,6 +20,10 @@ class AdmissionTicket {
   final AdmissionStatus status;
   final DateTime? checkedInAt;
   final String? seat;
+
+  /// Human ticket code (the backend `ticket_code`); falls back to the id tail.
+  final String? code;
+  String get displayCode => code ?? id.split(':').last;
   bool get checkedIn => checkedInAt != null;
   AdmissionTicket withCheckIn(DateTime? date) => AdmissionTicket(
     id: id,
@@ -29,6 +34,7 @@ class AdmissionTicket {
     status: status,
     checkedInAt: date,
     seat: seat,
+    code: code,
   );
 }
 

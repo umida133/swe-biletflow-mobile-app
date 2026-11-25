@@ -117,34 +117,37 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-  testWidgets('manual scanner works without a camera and prevents repeat entry', (tester) async {
-    final container = await open(tester);
-    container.read(routerProvider).go('/events/evt-001/scan');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Scan'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'BF-1001');
-    await tester.ensureVisible(find.text('Verify code'));
-    await tester.tap(find.text('Verify code'));
-    await tester.pumpAndSettle(const Duration(milliseconds: 500));
-    expect(find.text('Admitted'), findsOneWidget);
-    await tester.ensureVisible(find.text('Scan next ticket'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Scan next ticket'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'BF-1001');
-    await tester.ensureVisible(find.text('Verify code'));
-    await tester.tap(find.text('Verify code'));
-    await tester.pumpAndSettle(const Duration(milliseconds: 500));
-    expect(find.text('Already used'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'manual scanner works without a camera and prevents repeat entry',
+    (tester) async {
+      final container = await open(tester);
+      container.read(routerProvider).go('/home/checkin/evt-001');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Scan'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'BF-1001');
+      await tester.ensureVisible(find.text('Verify code'));
+      await tester.tap(find.text('Verify code'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+      expect(find.text('Admitted'), findsOneWidget);
+      await tester.ensureVisible(find.text('Scan next ticket'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Scan next ticket'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'BF-1001');
+      await tester.ensureVisible(find.text('Verify code'));
+      await tester.tap(find.text('Verify code'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+      expect(find.text('Already used'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('unknown event deep links fail closed', (tester) async {
     final container = await open(tester);
-    container.read(routerProvider).go('/events/not-assigned/scan');
+    container.read(routerProvider).go('/home/checkin/not-assigned');
     await tester.pumpAndSettle();
     expect(find.text('Event unavailable'), findsOneWidget);
     expect(find.text('Check in'), findsNothing);
@@ -168,7 +171,7 @@ void main() {
     tester,
   ) async {
     final container = await open(tester);
-    container.read(routerProvider).go('/events/evt-003/scan');
+    container.read(routerProvider).go('/home/checkin/evt-003');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Attendees'));
     await tester.pumpAndSettle();
@@ -176,19 +179,21 @@ void main() {
     expect(find.text('Undo'), findsNothing);
   });
 
-  testWidgets('localized workspace fits narrow screens with enlarged text', (tester) async {
+  testWidgets('localized workspace fits narrow screens with enlarged text', (
+    tester,
+  ) async {
     final container = await open(tester, width: 320);
     tester.platformDispatcher.textScaleFactorTestValue = 1.7;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     for (final code in ['kk', 'ru', 'en']) {
       container.read(localeProvider.notifier).set(code);
-      container.read(routerProvider).go('/events/evt-001/scan');
+      container.read(routerProvider).go('/home/checkin/evt-001');
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: code);
       await tester.tap(find.byIcon(Icons.people_outline).last);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: code);
-      container.read(routerProvider).go('/events');
+      container.read(routerProvider).go('/home');
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: code);
     }

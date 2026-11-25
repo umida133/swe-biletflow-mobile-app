@@ -6,8 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:biletflow/core/design/app_theme.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
+import 'package:biletflow/core/config/env.dart';
 import 'package:biletflow/features/check_in/data/demo_admission_store.dart';
+import 'package:biletflow/features/check_in/domain/admission_ticket.dart';
 import 'package:biletflow/features/events/presentation/event_attendees.dart';
+import 'package:biletflow/features/events/presentation/events_controller.dart';
 import 'package:biletflow/features/events/presentation/event_selection_screen.dart';
 import 'package:biletflow/features/scanner/domain/scan_result.dart';
 import 'package:biletflow/features/scanner/presentation/scanner_controller.dart';
@@ -43,6 +46,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     formats: const [BarcodeFormat.qrCode],
   );
   final _manual = TextEditingController();
+
+  /// Live tickets whose check-in was undone from this screen.
+  final Set<String> _undone = {};
   bool _cameraFailed = false;
   bool _starting = false;
   bool _foreground = true;
@@ -52,9 +58,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && ref.read(scannerControllerProvider) is ScanIdle) {
-        unawaited(_start());
-      }
+      if (!mounted) return;
+      // A fresh visit to the Scan tab never shows an old verdict.
+      ref.read(scannerControllerProvider.notifier).reset();
+      unawaited(_start());
     });
   }
 
@@ -109,7 +116,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
       setState(() => _manualError = context.tr('Ticket code is required.'));
       return;
     }
-    setState(() => _manualError = null);
+    setState(() {
+      _manualError = null;
+      _undone.clear();
+    });
     FocusScope.of(context).unfocus();
     unawaited(_stop());
     await ref
@@ -119,7 +129,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 
   void _next() {
     _manual.clear();
-    setState(() => _manualError = null);
+    setState(() {
+      _manualError = null;
+      _undone.clear();
+    });
     ref.read(scannerControllerProvider.notifier).reset();
     unawaited(_start());
   }
@@ -324,22 +337,41 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     ),
   );
   Widget _result(ScanResult result) {
-    final store = ref.read(admissionStoreProvider.notifier);
-    final tickets = ref
-        .watch(admissionStoreProvider)
-        .tickets
-        .where(
-          (t) =>
-              t.eventId == widget.eventId &&
-              (t.id.split(':').last == result.code.toUpperCase() ||
-                  (result.code.toUpperCase() == 'TCK-1001' &&
-                      t.id.endsWith('BF-1001')) ||
-                  t.id == result.code),
-        );
+    final demo = Env.useStubData;
+    final event = ref.watch(selectedEventProvider);
+    // The ticket this verdict admitted: from the demo store, or built from the
+    // server's answer (its id lets us undo through the API).
+    AdmissionTicket? ticket;
+    if (demo) {
+      final matches = ref
+          .watch(admissionStoreProvider)
+          .tickets
+          .where(
+            (t) =>
+                t.eventId == widget.eventId &&
+                (t.id.split(':').last == result.code.toUpperCase() ||
+                    (result.code.toUpperCase() == 'TCK-1001' &&
+                        t.id.endsWith('BF-1001')) ||
+                    t.id == result.code),
+          );
+      ticket = matches.isEmpty ? null : matches.first;
+    } else if (result.outcome.allowsEntry && result.ticketId != null) {
+      ticket = AdmissionTicket(
+        id: result.ticketId!,
+        eventId: widget.eventId,
+        name: result.holderName ?? '',
+        email: '',
+        type: result.ticketType ?? '',
+        checkedInAt: result.checkedInAt,
+      );
+    }
     final reversed =
         result.outcome.allowsEntry &&
-        tickets.isNotEmpty &&
-        !tickets.first.checkedIn;
+        ticket != null &&
+        (demo ? !ticket.checkedIn : _undone.contains(ticket.id));
+    final canUndo = demo
+        ? ref.read(admissionStoreProvider.notifier).canUndo(widget.eventId)
+        : (event?.canUndo ?? false);
     return Semantics(
       liveRegion: true,
       child: Column(
@@ -361,8 +393,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                         : Icons.block,
                     size: 40,
                     color: result.outcome.allowsEntry
-                        ? const Color(0xFF21633F)
-                        : const Color(0xFF9B2626),
+                        ? Brand.success
+                        : Brand.reject,
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -378,7 +410,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                       reversed
                           ? 'Not checked in'
                           : result.outcome.allowsEntry
-                          ? 'Demo check-in recorded'
+                          ? (demo
+                                ? 'Demo check-in recorded'
+                                : 'Check-in recorded')
                           : _checkIncomplete(result.outcome)
                           ? 'No admission recorded'
                           : 'Do not admit',
@@ -395,6 +429,18 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                     Text(eventDate(result.checkedInAt!)),
                   if (_checkIncomplete(result.outcome))
                     Text(context.tr(result.message)),
+                  if (!demo &&
+                      result.outcome == ScanOutcome.invalid &&
+                      !result.code.startsWith('T1.'))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        context.tr(
+                          'This looks like the short ticket code. Check-in needs the full QR text, which starts with T1.',
+                        ),
+                        style: const TextStyle(color: Brand.muted),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -406,11 +452,16 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             label: Text(context.tr('Scan next ticket')),
           ),
           if (result.outcome.allowsEntry &&
-              tickets.isNotEmpty &&
-              tickets.first.checkedIn &&
-              store.canUndo(widget.eventId))
+              ticket != null &&
+              !reversed &&
+              canUndo)
             TextButton.icon(
-              onPressed: () => reverseTicket(context, ref, tickets.first),
+              onPressed: () async {
+                final t = ticket!;
+                if (await reverseTicket(context, ref, t) && mounted) {
+                  setState(() => _undone.add(t.id));
+                }
+              },
               icon: const Icon(Icons.undo),
               label: Text(context.tr('Undo')),
             ),

@@ -1,16 +1,57 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:biletflow/core/config/env.dart';
 import 'package:biletflow/core/router/app_routes.dart';
-import 'package:biletflow/features/attendees/presentation/attendee_search_screen.dart';
+import 'package:biletflow/features/account/presentation/auth/forgot_password_screen.dart';
+import 'package:biletflow/features/account/presentation/auth/register_screen.dart';
+import 'package:biletflow/features/account/presentation/auth/reset_password_screen.dart';
+import 'package:biletflow/features/account/presentation/auth/verify_email_screen.dart';
+import 'package:biletflow/features/account/presentation/new_support_case_screen.dart';
+import 'package:biletflow/features/account/presentation/notifications_screen.dart';
+import 'package:biletflow/features/account/presentation/support_case_screen.dart';
+import 'package:biletflow/features/account/presentation/support_list_screen.dart';
+import 'package:biletflow/features/admin/presentation/admin_events_screen.dart';
+import 'package:biletflow/features/admin/presentation/admin_orders_screen.dart';
+import 'package:biletflow/features/admin/presentation/admin_payments_screen.dart';
+import 'package:biletflow/features/admin/presentation/admin_reports_screen.dart';
+import 'package:biletflow/features/admin/presentation/admin_settings_screen.dart';
+import 'package:biletflow/features/admin/presentation/admin_users_screen.dart';
+import 'package:biletflow/features/attendee/domain/checkout_draft.dart';
+import 'package:biletflow/features/attendee/presentation/checkout_screen.dart';
+import 'package:biletflow/features/attendee/presentation/my_orders_screen.dart';
+import 'package:biletflow/features/attendee/presentation/order_detail_screen.dart';
+import 'package:biletflow/features/attendee/presentation/public_event_screen.dart';
+import 'package:biletflow/features/attendee/presentation/ticket_detail_screen.dart';
 import 'package:biletflow/features/auth/domain/auth_state.dart';
 import 'package:biletflow/features/auth/presentation/auth_controller.dart';
-import 'package:biletflow/features/events/presentation/event_selection_screen.dart';
 import 'package:biletflow/features/auth/presentation/login_screen.dart';
+import 'package:biletflow/features/events/presentation/event_selection_screen.dart';
 import 'package:biletflow/features/events/presentation/event_workspace.dart';
+import 'package:biletflow/features/organizer/presentation/event_form_screen.dart';
+import 'package:biletflow/features/organizer/presentation/organizer_event_screen.dart';
+import 'package:biletflow/features/organizer/presentation/ticket_types_screen.dart';
+import 'package:biletflow/features/organizer_ops/presentation/campaigns_screen.dart';
+import 'package:biletflow/features/organizer_ops/presentation/event_attendees_screen.dart';
+import 'package:biletflow/features/organizer_ops/presentation/event_orders_screen.dart';
+import 'package:biletflow/features/organizer_ops/presentation/event_staff_screen.dart';
+import 'package:biletflow/features/organizer_ops/presentation/event_timeline_screen.dart';
+import 'package:biletflow/features/organizer_ops/presentation/organizer_profile_screen.dart';
+import 'package:biletflow/features/organizer_ops/presentation/paid_sales_screen.dart';
+import 'package:biletflow/features/shell/home_shell.dart';
 import 'package:biletflow/shared/screens/route_error_screen.dart';
 import 'package:biletflow/shared/screens/splash_screen.dart';
+
+/// Screens a signed-out visitor may open (account creation and recovery).
+const _publicPaths = {
+  AppRoutes.login,
+  AppRoutes.register,
+  AppRoutes.forgotPassword,
+  AppRoutes.resetPassword,
+  AppRoutes.verifyEmail,
+};
 
 /// The app's single [GoRouter].
 ///
@@ -27,6 +68,11 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
   ref.onDispose(refreshSignal.dispose);
 
+  GoRoute simple(String path, Widget Function(GoRouterState) build) =>
+      GoRoute(path: path, builder: (context, state) => build(state));
+
+  String id(GoRouterState s) => s.pathParameters['id'] ?? '';
+
   final router = GoRouter(
     initialLocation: AppRoutes.splash,
     refreshListenable: refreshSignal,
@@ -42,53 +88,157 @@ final routerProvider = Provider<GoRouter>((ref) {
         AuthStatus.unknown =>
           location == AppRoutes.splash ? null : AppRoutes.splash,
 
-        // Signed out: the login screen is the only reachable route.
+        // Signed out: only sign-in and account recovery are reachable.
         AuthStatus.unauthenticated =>
-          location == AppRoutes.login ? null : AppRoutes.login,
+          _publicPaths.contains(location) ? null : AppRoutes.login,
 
-        // Signed in: bounce away from splash/login, otherwise allow.
+        // Signed in: bounce away from splash/sign-in, otherwise allow.
         AuthStatus.authenticated =>
-          location == AppRoutes.login || location == AppRoutes.splash
-              ? AppRoutes.events
+          location == AppRoutes.login ||
+                  location == AppRoutes.splash ||
+                  location == AppRoutes.register
+              ? AppRoutes.home
               : null,
       };
     },
     routes: <RouteBase>[
-      GoRoute(
-        path: AppRoutes.splash,
-        name: AppRoutes.splashName,
-        builder: (context, state) => const SplashScreen(),
+      simple(AppRoutes.splash, (_) => const SplashScreen()),
+      simple(AppRoutes.login, (_) => const LoginScreen()),
+      simple(AppRoutes.register, (_) => const RegisterScreen()),
+      simple(AppRoutes.forgotPassword, (_) => const ForgotPasswordScreen()),
+      simple(
+        AppRoutes.resetPassword,
+        (s) => ResetPasswordScreen(token: s.uri.queryParameters['token']),
       ),
-      GoRoute(
-        path: AppRoutes.login,
-        name: AppRoutes.loginName,
-        builder: (context, state) => const LoginScreen(),
+      simple(
+        AppRoutes.verifyEmail,
+        (s) => VerifyEmailScreen(token: s.uri.queryParameters['token']),
       ),
+
+      // Home: the tabbed shell. Every other page is nested under it, so a
+      // page opened by URL or reload still has Home beneath it (Back works).
+      // Demo mode is the door-staff flow only.
       GoRoute(
-        path: AppRoutes.events,
-        name: AppRoutes.eventsName,
-        builder: (context, state) => const EventSelectionScreen(),
+        path: AppRoutes.home,
+        builder: (context, state) => Env.useStubData
+            ? const EventSelectionScreen()
+            : HomeShell(initialTab: state.uri.queryParameters['tab']),
         routes: <RouteBase>[
+          // Attendee.
+          simple('orders', (_) => const MyOrdersScreen()),
           GoRoute(
-            path: AppRoutes.scannerPath,
-            name: AppRoutes.scannerName,
-            builder: (context, state) =>
-                EventWorkspace(eventId: state.pathParameters['eventId'] ?? ''),
+            path: 'events/:id',
+            builder: (context, state) => PublicEventScreen(eventId: id(state)),
+            routes: [
+              GoRoute(
+                path: 'checkout',
+                builder: (context, state) => CheckoutScreen(
+                  eventId: id(state),
+                  draft: state.extra is CheckoutDraft
+                      ? state.extra! as CheckoutDraft
+                      : null,
+                ),
+              ),
+            ],
           ),
-          GoRoute(
-            path: AppRoutes.attendeeSearchPath,
-            name: AppRoutes.attendeeSearchName,
-            builder: (context, state) => AttendeeSearchScreen(
-              eventId: state.pathParameters['eventId'] ?? '',
+          simple('tickets/:id', (s) => TicketDetailScreen(ticketId: id(s))),
+          simple('orders/:id', (s) => OrderDetailScreen(orderId: id(s))),
+
+          // Account, support, notifications.
+          simple('notifications', (_) => const NotificationsScreen()),
+          simple('support', (_) => const SupportListScreen()),
+          simple(
+            'support/new',
+            (s) => NewSupportCaseScreen(
+              eventId: s.uri.queryParameters['event'],
+              orderId: s.uri.queryParameters['order'],
+              ticketId: s.uri.queryParameters['ticket'],
+              kind: s.uri.queryParameters['kind'],
+              about: s.uri.queryParameters['about'],
             ),
           ),
+          simple('support/:id', (s) => SupportCaseScreen(caseId: id(s))),
+
+          // Door staff.
+          simple(
+            'checkin/:eventId',
+            (s) => EventWorkspace(eventId: s.pathParameters['eventId'] ?? ''),
+          ),
+
+          // Organizer.
+          simple('organizer/events/new', (_) => const EventFormScreen()),
+          simple('organizer/profile', (_) => const OrganizerProfileScreen()),
+          GoRoute(
+            path: 'organizer/events/:id',
+            builder: (context, state) =>
+                OrganizerEventScreen(eventId: id(state)),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (context, state) =>
+                    EventFormScreen(eventId: id(state)),
+              ),
+              GoRoute(
+                path: 'tickets',
+                builder: (context, state) =>
+                    TicketTypesScreen(eventId: id(state)),
+              ),
+              GoRoute(
+                path: 'orders',
+                builder: (context, state) =>
+                    EventOrdersScreen(eventId: id(state)),
+              ),
+              GoRoute(
+                path: 'attendees',
+                builder: (context, state) =>
+                    EventAttendeesScreen(eventId: id(state)),
+              ),
+              GoRoute(
+                path: 'staff',
+                builder: (context, state) =>
+                    EventStaffScreen(eventId: id(state)),
+              ),
+              GoRoute(
+                path: 'campaigns',
+                builder: (context, state) =>
+                    CampaignsScreen(eventId: id(state)),
+              ),
+              GoRoute(
+                path: 'timeline',
+                builder: (context, state) =>
+                    EventTimelineScreen(eventId: id(state)),
+              ),
+              GoRoute(
+                path: 'paid-sales',
+                builder: (context, state) =>
+                    PaidSalesScreen(eventId: id(state)),
+              ),
+            ],
+          ),
+
+          // Platform admin.
+          simple('admin/users', (_) => const AdminUsersScreen()),
+          simple('admin/events', (_) => const AdminEventsScreen()),
+          simple('admin/orders', (_) => const AdminOrdersScreen()),
+          simple('admin/payments', (_) => const AdminPaymentsScreen()),
+          simple('admin/activations', (_) => const AdminActivationsScreen()),
+          simple('admin/settings', (_) => const AdminSettingsScreen()),
+          simple('admin/reports', (_) => const AdminReportsScreen()),
         ],
       ),
-      GoRoute(
-        path: '/attendee-search',
-        name: 'attendee-search',
-        redirect: (_, _) => AppRoutes.events,
-      ),
+      // Tab roots are aliases for the shell.
+      for (final tab in [
+        AppRoutes.discover,
+        AppRoutes.tickets,
+        AppRoutes.account,
+        AppRoutes.organizer,
+        AppRoutes.admin,
+      ])
+        GoRoute(
+          path: tab,
+          redirect: (context, state) =>
+              '${AppRoutes.home}?tab=${tab.substring(1)}',
+        ),
     ],
   );
   ref.onDispose(router.dispose);

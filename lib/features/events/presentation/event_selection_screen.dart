@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:biletflow/core/design/app_theme.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
+import 'package:biletflow/core/config/env.dart';
+import 'package:biletflow/core/format/formatters.dart';
 import 'package:biletflow/core/router/app_routes.dart';
 import 'package:biletflow/features/auth/presentation/auth_controller.dart';
 import 'package:biletflow/features/check_in/data/demo_admission_store.dart';
+import 'package:biletflow/features/check_in/data/door_repository.dart';
 import 'package:biletflow/features/events/domain/event.dart';
 import 'package:biletflow/features/events/presentation/events_controller.dart';
 import 'package:biletflow/shared/widgets/demo_banner.dart';
@@ -16,14 +19,17 @@ String phaseLabel(EventPhase phase) => switch (phase) {
   EventPhase.completed => 'Completed',
   EventPhase.cancelled => 'Cancelled',
 };
-String eventDate(DateTime date) {
-  final kzt = date.toUtc().add(const Duration(hours: 5));
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(kzt.day)}.${two(kzt.month)}.${kzt.year} · ${two(kzt.hour)}:${two(kzt.minute)} (UTC+5)';
-}
+
+/// Date and time in the event's own zone (Almaty when none is known).
+String eventDate(DateTime date, [String? timezone]) =>
+    formatDateTime(date, timezone);
 
 class EventSelectionScreen extends ConsumerStatefulWidget {
-  const EventSelectionScreen({super.key});
+  /// [embedded] is true inside the home shell, where the shell already offers
+  /// account and sign-out.
+  const EventSelectionScreen({this.embedded = false, super.key});
+
+  final bool embedded;
   @override
   ConsumerState<EventSelectionScreen> createState() =>
       _EventSelectionScreenState();
@@ -56,18 +62,20 @@ class _EventSelectionScreenState extends ConsumerState<EventSelectionScreen> {
             onPressed: () =>
                 ref.read(eventsControllerProvider.notifier).refresh(),
           ),
-          IconButton(
-            tooltip: context.tr('Account'),
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: _account,
-          ),
-          IconButton(
-            tooltip: context.tr('Sign out'),
-            icon: const Icon(Icons.logout),
-            onPressed: () async {
-              await ref.read(authControllerProvider.notifier).signOut();
-            },
-          ),
+          if (!widget.embedded) ...[
+            IconButton(
+              tooltip: context.tr('Account'),
+              icon: const Icon(Icons.account_circle_outlined),
+              onPressed: _account,
+            ),
+            IconButton(
+              tooltip: context.tr('Sign out'),
+              icon: const Icon(Icons.logout),
+              onPressed: () async {
+                await ref.read(authControllerProvider.notifier).signOut();
+              },
+            ),
+          ],
         ],
       ),
       body: SafeArea(
@@ -81,7 +89,7 @@ class _EventSelectionScreenState extends ConsumerState<EventSelectionScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const DemoBanner(),
+                    if (Env.useStubData) const DemoBanner(),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
                       child: Column(
@@ -97,7 +105,7 @@ class _EventSelectionScreenState extends ConsumerState<EventSelectionScreen> {
                             ),
                             style: const TextStyle(color: Brand.muted),
                           ),
-                          if (user != null)
+                          if (user != null && !widget.embedded)
                             Text(
                               '${context.tr('Signed in as')} ${user.email}',
                               style: const TextStyle(
@@ -192,12 +200,20 @@ class _EventSelectionScreenState extends ConsumerState<EventSelectionScreen> {
                       separatorBuilder: (_, _) => const SizedBox(height: 14),
                       itemBuilder: (context, i) {
                         final event = data[i];
-                        final tickets = admissions.tickets
+                        final demoTickets = admissions.tickets
                             .where((t) => t.eventId == event.id)
                             .toList();
-                        final checked = tickets
-                            .where((t) => t.checkedIn)
-                            .length;
+                        // Live totals (refreshed after every scan); the event
+                        // payload is only the numbers from when the list loaded.
+                        final live = Env.useStubData
+                            ? null
+                            : ref.watch(doorStatsProvider(event.id)).value;
+                        final total = Env.useStubData
+                            ? demoTickets.length
+                            : live?.issued ?? event.ticketsIssued;
+                        final checked = Env.useStubData
+                            ? demoTickets.where((t) => t.checkedIn).length
+                            : live?.checkedIn ?? event.ticketsCheckedIn;
                         return Card(
                           child: InkWell(
                             borderRadius: BorderRadius.circular(20),
@@ -205,10 +221,7 @@ class _EventSelectionScreenState extends ConsumerState<EventSelectionScreen> {
                               ref
                                   .read(selectedEventProvider.notifier)
                                   .select(event);
-                              context.goNamed(
-                                AppRoutes.scannerName,
-                                pathParameters: {'eventId': event.id},
-                              );
+                              context.push(AppRoutes.checkInEvent(event.id));
                             },
                             child: Padding(
                               padding: const EdgeInsets.all(20),
@@ -263,9 +276,7 @@ class _EventSelectionScreenState extends ConsumerState<EventSelectionScreen> {
                                   ),
                                   const SizedBox(height: 16),
                                   LinearProgressIndicator(
-                                    value: tickets.isEmpty
-                                        ? 0
-                                        : checked / tickets.length,
+                                    value: total == 0 ? 0 : checked / total,
                                     minHeight: 6,
                                     borderRadius: BorderRadius.circular(8),
                                     backgroundColor: Brand.pale,
@@ -275,7 +286,7 @@ class _EventSelectionScreenState extends ConsumerState<EventSelectionScreen> {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          '$checked / ${tickets.length} ${context.tr('Checked in')}',
+                                          '$checked / $total ${context.tr('Checked in')}',
                                         ),
                                       ),
                                       const Icon(Icons.arrow_forward, size: 20),

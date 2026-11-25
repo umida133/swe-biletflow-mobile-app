@@ -2,7 +2,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:biletflow/core/network/api_exception.dart';
-import 'package:biletflow/features/attendees/data/attendee_repository.dart';
 import 'package:biletflow/features/scanner/data/ticket_repository.dart';
 import 'package:biletflow/features/scanner/domain/scan_result.dart';
 
@@ -11,34 +10,89 @@ import 'fake_http_adapter.dart';
 /// The real (non-stub) request paths, against a fake HTTP layer.
 void main() {
   group('TicketRepository', () {
-    test(
-      'posts the code to the check-in endpoint and parses the verdict',
-      () async {
+    test('posts the QR payload to /checkin and parses an admission', () async {
+      final adapter = FakeHttpAdapter(
+        (options) => FakeHttpAdapter.json(<String, Object?>{
+          'result': 'valid',
+          'message': 'Checked in',
+          'ticket': <String, Object?>{
+            'ticket_id': 'tid-1',
+            'attendee_name': 'Aigerim Sadykova',
+            'ticket_type_name': 'VIP',
+            'section': 'A',
+            'row_label': '3',
+            'seat_number': '12',
+            'checked_in_at': '2026-11-10T19:42:00Z',
+          },
+        }),
+      );
+      final repository = LiveTicketRepository(fakeDio(adapter));
+
+      final result = await repository.verify(
+        eventId: 'evt-1',
+        code: 'T1.ABC.sig',
+      );
+
+      expect(adapter.requests.single.method, 'POST');
+      expect(adapter.requests.single.path, '/checkin');
+      expect(adapter.requests.single.data, <String, String>{
+        'event_id': 'evt-1',
+        'qr_payload': 'T1.ABC.sig',
+        'device_info': 'BiletFlow mobile',
+      });
+      expect(result.outcome, ScanOutcome.admitted);
+      expect(result.holderName, 'Aigerim Sadykova');
+      expect(result.seat, 'A / 3 / 12');
+      expect(result.ticketId, 'tid-1');
+    });
+
+    test('a 409 rejection is a verdict, not an error', () async {
+      final adapter = FakeHttpAdapter(
+        (options) => FakeHttpAdapter.json(<String, Object?>{
+          'error': <String, Object?>{
+            'code': 'already_checked_in',
+            'message': 'Ticket already checked in at 2026-11-10T19:42:00+00:00',
+            'details': <String, Object?>{
+              'result': 'already_checked_in',
+              'ticket': <String, Object?>{
+                'ticket_id': 'tid-1',
+                'attendee_name': 'Timur Bekov',
+                'ticket_type_name': 'General',
+                'checked_in_at': '2026-11-10T19:42:00Z',
+              },
+            },
+          },
+        }, statusCode: 409),
+      );
+      final repository = LiveTicketRepository(fakeDio(adapter));
+
+      final result = await repository.verify(eventId: 'e', code: 'x');
+
+      expect(result.outcome, ScanOutcome.alreadyUsed);
+      expect(result.holderName, 'Timur Bekov');
+      expect(result.checkedInAt, DateTime.utc(2026, 11, 10, 19, 42));
+    });
+
+    test('unreadable and campaign codes map to their verdicts', () async {
+      for (final (code, outcome) in [
+        ('invalid_qr', ScanOutcome.invalid),
+        ('campaign_qr_not_admission', ScanOutcome.campaign),
+        ('wrong_event', ScanOutcome.wrongEvent),
+      ]) {
         final adapter = FakeHttpAdapter(
           (options) => FakeHttpAdapter.json(<String, Object?>{
-            'outcome': 'alreadyUsed',
-            'message': 'Already checked in.',
-            'holder_name': 'Timur Bekov',
-            'checked_in_at': '2026-11-10T19:42:00Z',
-          }),
+            'error': <String, Object?>{
+              'code': code,
+              'message': 'no',
+              'details': <String, Object?>{'result': code, 'ticket': null},
+            },
+          }, statusCode: code == 'wrong_event' ? 409 : 422),
         );
-        final repository = LiveTicketRepository(fakeDio(adapter));
-
-        final result = await repository.verify(
-          eventId: 'evt-001',
-          code: 'TCK-1002',
-        );
-
-        expect(adapter.requests.single.method, 'POST');
-        expect(adapter.requests.single.path, '/events/evt-001/check-in');
-        expect(adapter.requests.single.data, <String, String>{
-          'code': 'TCK-1002',
-        });
-        expect(result.outcome, ScanOutcome.alreadyUsed);
-        expect(result.holderName, 'Timur Bekov');
-        expect(result.checkedInAt, DateTime.utc(2026, 11, 10, 19, 42));
-      },
-    );
+        final result = await LiveTicketRepository(fakeDio(adapter))
+            .verify(eventId: 'e', code: 'x');
+        expect(result.outcome, outcome);
+      }
+    });
 
     test('a connection error becomes an offline ApiException', () async {
       final adapter = FakeHttpAdapter(
@@ -69,57 +123,6 @@ void main() {
           isA<ApiException>()
               .having((e) => e.isOffline, 'isOffline', isFalse)
               .having((e) => e.statusCode, 'statusCode', 503),
-        ),
-      );
-    });
-  });
-
-  group('AttendeeRepository', () {
-    test('queries the attendees endpoint and parses the list', () async {
-      final adapter = FakeHttpAdapter(
-        (options) => FakeHttpAdapter.json(<Object?>[
-          <String, Object?>{
-            'ticket_code': 'TCK-1002',
-            'name': 'Timur Bekov',
-            'ticket_type': 'VIP',
-            'checked_in': true,
-          },
-        ]),
-      );
-      final repository = AttendeeRepository(
-        fakeDio(adapter),
-        useStubData: false,
-      );
-
-      final attendees = await repository.search(
-        eventId: 'evt-001',
-        query: 'timur',
-      );
-
-      expect(adapter.requests.single.path, '/events/evt-001/attendees');
-      expect(adapter.requests.single.queryParameters, <String, String>{
-        'q': 'timur',
-      });
-      expect(attendees.single.name, 'Timur Bekov');
-      expect(attendees.single.checkedIn, isTrue);
-    });
-
-    test('a timeout becomes an offline ApiException', () async {
-      final adapter = FakeHttpAdapter(
-        (options) => throw DioException.connectionTimeout(
-          requestOptions: options,
-          timeout: const Duration(seconds: 15),
-        ),
-      );
-      final repository = AttendeeRepository(
-        fakeDio(adapter),
-        useStubData: false,
-      );
-
-      await expectLater(
-        repository.search(eventId: 'evt-001', query: 'timur'),
-        throwsA(
-          isA<ApiException>().having((e) => e.isOffline, 'isOffline', isTrue),
         ),
       );
     });

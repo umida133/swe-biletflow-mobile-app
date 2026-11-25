@@ -9,6 +9,7 @@ APP_ENV=dev
 API_BASE_URL=https://api.test.invalid
 API_KEY=test-key
 ENABLE_HTTP_LOGGING=false
+USE_STUB_DATA=true
 ''',
   );
 }

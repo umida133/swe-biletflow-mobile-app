@@ -36,24 +36,57 @@ class ScanResult {
     this.ticketType,
     this.checkedInAt,
     this.seat,
+    this.ticketId,
   });
 
-  factory ScanResult.fromJson(String code, Map<String, dynamic> json) {
+  /// Builds a verdict from the backend's check-in `result` code and optional
+  /// `ticket` object (`POST /checkin`).
+  factory ScanResult.fromCheckIn(
+    String code, {
+    required String result,
+    required String message,
+    Map<String, dynamic>? ticket,
+  }) {
+    final seat = [
+      for (final part in [
+        ticket?['section'],
+        ticket?['row_label'],
+        ticket?['seat_number'],
+      ])
+        if (part is String && part.isNotEmpty) part,
+    ].join(' / ');
+    final checkedIn = ticket?['checked_in_at'] as String?;
     return ScanResult(
       code: code,
-      outcome: ScanOutcome.values.firstWhere(
-        (o) => o.name == json['outcome'],
-        orElse: () => ScanOutcome.failed,
-      ),
-      message: json['message'] as String? ?? '',
-      holderName: json['holder_name'] as String?,
-      ticketType: json['ticket_type'] as String?,
-      checkedInAt: json['checked_in_at'] == null
-          ? null
-          : DateTime.parse(json['checked_in_at'] as String),
-      seat: json['seat'] as String?,
+      outcome: switch (result) {
+        'valid' => ScanOutcome.admitted,
+        'already_checked_in' => ScanOutcome.alreadyUsed,
+        'invalid_qr' => ScanOutcome.invalid,
+        'wrong_event' => ScanOutcome.wrongEvent,
+        'cancelled' => ScanOutcome.cancelled,
+        'refunded' => ScanOutcome.refunded,
+        'campaign_qr_not_admission' => ScanOutcome.campaign,
+        _ => ScanOutcome.failed,
+      },
+      message: message,
+      holderName: ticket?['attendee_name'] as String?,
+      ticketType: ticket?['ticket_type_name'] as String?,
+      checkedInAt: checkedIn == null ? null : DateTime.parse(checkedIn),
+      seat: seat.isEmpty ? null : seat,
+      ticketId: ticket?['ticket_id'] as String?,
     );
   }
+
+  /// Backend `result` codes that are verdicts (not failures).
+  static const verdictCodes = {
+    'valid',
+    'already_checked_in',
+    'invalid_qr',
+    'wrong_event',
+    'cancelled',
+    'refunded',
+    'campaign_qr_not_admission',
+  };
 
   final String code;
   final ScanOutcome outcome;
@@ -62,6 +95,9 @@ class ScanResult {
   final String? ticketType;
   final DateTime? checkedInAt;
   final String? seat;
+
+  /// Backend ticket id, used to reverse a mistaken check-in.
+  final String? ticketId;
 }
 
 /// UI-facing state of the scanner screen.
