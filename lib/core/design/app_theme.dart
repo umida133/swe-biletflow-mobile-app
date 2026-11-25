@@ -40,17 +40,14 @@ abstract final class Brand {
     colors: [Color(0xFFE8672B), Color(0xFFDC4B23)],
   );
 
-  /// Headings are serif on the web (Newsreader); fall back to system serif.
-  static const serif = 'Georgia';
-  static const serifFallback = ['Newsreader', 'Iowan Old Style', 'serif'];
+  /// The app font, bundled in assets/fonts (Roboto).
+  static const fontFamily = 'Roboto';
 
   static const radiusSm = 12.0;
   static const radiusMd = 16.0;
   static const radiusLg = 20.0;
 
-  static TextStyle _serif(double size, {double height = 1.2}) => TextStyle(
-    fontFamily: serif,
-    fontFamilyFallback: serifFallback,
+  static TextStyle _heading(double size, {double height = 1.2}) => TextStyle(
     fontSize: size,
     fontWeight: FontWeight.w400,
     height: height,
@@ -59,6 +56,7 @@ abstract final class Brand {
 
   static ThemeData get theme => ThemeData(
     useMaterial3: true,
+    fontFamily: fontFamily,
     scaffoldBackgroundColor: Colors.white,
     colorScheme: ColorScheme.fromSeed(seedColor: orange).copyWith(
       primary: orange,
@@ -74,14 +72,14 @@ abstract final class Brand {
       foregroundColor: ink,
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
-      titleTextStyle: _serif(24),
+      titleTextStyle: _heading(24),
       shape: const Border(bottom: BorderSide(color: border)),
     ),
     textTheme: TextTheme(
-      headlineLarge: _serif(34),
-      headlineMedium: _serif(28),
-      headlineSmall: _serif(24),
-      titleLarge: _serif(22),
+      headlineLarge: _heading(34),
+      headlineMedium: _heading(28),
+      headlineSmall: _heading(24),
+      titleLarge: _heading(22),
       titleMedium: const TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w600,

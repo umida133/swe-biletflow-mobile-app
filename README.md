@@ -9,7 +9,7 @@ A Flutter iOS/Android app for the whole BiletFlow platform. It talks to the Bile
 | Organizer | Organize tab | Dashboard and analytics, create/edit/publish/cancel/duplicate events, ticket types, orders and refunds, attendees (CSV copy), staff, campaigns (+QR), audit timeline, paid-sales activation, organizer profile and payout accounts |
 | Platform admin | Admin tab | Users and events (suspend/reinstate), orders, payments, activation records, settings, CSV reports |
 
-The look follows the web app (serif headings, warm borders, red-to-orange gradient). Which tabs appear depends on the signed-in account's roles and event assignments.
+The look follows the web app (Roboto font, warm borders, orange gradient from the logo). Which tabs appear depends on the signed-in account's roles and event assignments.
 
 ## Run against the backend
 
