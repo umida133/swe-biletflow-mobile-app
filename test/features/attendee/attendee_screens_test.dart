@@ -131,6 +131,34 @@ void main() {
     expect(find.textContaining('…'), findsOneWidget);
   });
 
+  for (final (status, expected) in [('valid', true), ('cancelled', false)]) {
+    testWidgets('ticket PDF button for a $status ticket', (tester) async {
+      final a = api({
+        '/tickets/a1fe869d': {...ticketJson, 'status': status},
+        '/events/e': eventJson,
+      });
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        host(const TicketDetailScreen(ticketId: 'a1fe869d'), [
+          ticketsRepositoryProvider.overrideWithValue(
+            TicketsRepository(fakeDio(a)),
+          ),
+          catalogRepositoryProvider.overrideWithValue(
+            CatalogRepository(fakeDio(a)),
+          ),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Download PDF'),
+        expected ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('Print'), expected ? findsOneWidget : findsNothing);
+    });
+  }
+
   testWidgets('order detail offers cancelling a free registration', (
     tester,
   ) async {

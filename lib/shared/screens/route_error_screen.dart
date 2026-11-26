@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:biletflow/core/l10n/app_strings.dart';
 import 'package:biletflow/core/router/app_routes.dart';
 
 /// Fallback for an unmatched or malformed route.
@@ -12,7 +13,7 @@ class RouteErrorScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Page not found')),
+      appBar: AppBar(title: Text(context.tr('Page not found'))),
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -21,7 +22,7 @@ class RouteErrorScreen extends StatelessWidget {
             const SizedBox(height: 16),
             TextButton(
               onPressed: () => context.go(AppRoutes.home),
-              child: const Text('Back to home'),
+              child: Text(context.tr('Back to home')),
             ),
           ],
         ),

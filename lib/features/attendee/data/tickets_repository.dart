@@ -26,6 +26,10 @@ class TicketsRepository {
 
   Future<Ticket> get(String id) async =>
       Ticket.fromJson(await _dio.getMap('/tickets/$id'));
+
+  /// Print-optimised PDF of a ticket (`410` once cancelled or refunded).
+  Future<List<int>> pdf(String ticketId) =>
+      _dio.getBytes('/tickets/$ticketId/pdf');
 }
 
 final ticketsRepositoryProvider = Provider<TicketsRepository>(

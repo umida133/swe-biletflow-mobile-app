@@ -111,7 +111,7 @@ class TicketTypesScreen extends ConsumerWidget {
     );
     if (saved == true) {
       ref.invalidate(ticketTypesProvider(eventId));
-      ref.invalidate(eventAnalyticsProvider(eventId));
+      ref.invalidate(eventAnalyticsProvider);
     }
   }
 

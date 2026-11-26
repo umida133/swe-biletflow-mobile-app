@@ -7,7 +7,10 @@ import 'package:biletflow/core/format/formatters.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
 import 'package:biletflow/core/router/app_routes.dart';
 import 'package:biletflow/features/organizer/data/organizer_events_repository.dart';
+import 'package:biletflow/features/organizer/domain/analytics_query.dart';
 import 'package:biletflow/features/organizer/domain/organizer_models.dart';
+import 'package:biletflow/features/organizer/presentation/analytics_filter_bar.dart';
+import 'package:biletflow/features/organizer/presentation/analytics_panel.dart';
 import 'package:biletflow/features/organizer/presentation/organizer_labels.dart';
 import 'package:biletflow/features/organizer/presentation/organizer_providers.dart';
 import 'package:biletflow/shared/widgets/ui_kit.dart';
@@ -30,7 +33,7 @@ class _OrganizerEventScreenState extends ConsumerState<OrganizerEventScreen> {
 
   Future<void> _refresh() async {
     ref.invalidate(organizerEventProvider(_id));
-    ref.invalidate(eventAnalyticsProvider(_id));
+    ref.invalidate(eventAnalyticsProvider);
     try {
       await ref.read(organizerEventProvider(_id).future);
     } on Object {
@@ -48,7 +51,7 @@ class _OrganizerEventScreenState extends ConsumerState<OrganizerEventScreen> {
     try {
       final result = await call(ref.read(organizerEventsRepositoryProvider));
       ref.invalidate(organizerEventProvider(_id));
-      ref.invalidate(eventAnalyticsProvider(_id));
+      ref.invalidate(eventAnalyticsProvider);
       ref.invalidate(organizerSummaryProvider);
       if (!mounted) return;
       showMessage(context, done);
@@ -165,7 +168,7 @@ class _OrganizerEventScreenState extends ConsumerState<OrganizerEventScreen> {
                 onDuplicate: _duplicate,
               ),
               SectionTitle(context.tr('Analytics')),
-              _AnalyticsSection(eventId: _id),
+              _AnalyticsSection(eventId: _id, timezone: e.timezone),
               SectionTitle(context.tr('Manage')),
               _ManageList(eventId: _id),
             ],
@@ -377,162 +380,55 @@ class _ManageList extends StatelessWidget {
   }
 }
 
-class _AnalyticsSection extends ConsumerWidget {
-  const _AnalyticsSection({required this.eventId});
+class _AnalyticsSection extends ConsumerStatefulWidget {
+  const _AnalyticsSection({required this.eventId, required this.timezone});
 
   final String eventId;
+  final String timezone;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final analytics = ref.watch(eventAnalyticsProvider(eventId));
-    return analytics.when(
-      skipLoadingOnReload: true,
-      loading: () => const SizedBox(height: 120, child: LoadingView()),
-      error: (e, _) => SizedBox(
-        height: 150,
-        child: ErrorView(
-          error: e,
-          onRetry: () => ref.invalidate(eventAnalyticsProvider(eventId)),
-        ),
-      ),
-      data: (a) => AnalyticsPanel(analytics: a),
-    );
-  }
+  ConsumerState<_AnalyticsSection> createState() => _AnalyticsSectionState();
 }
 
-/// Sales, revenue and check-in numbers with plain-container bars.
-class AnalyticsPanel extends StatelessWidget {
-  const AnalyticsPanel({required this.analytics, super.key});
-
-  final EventAnalytics analytics;
+class _AnalyticsSectionState extends ConsumerState<_AnalyticsSection> {
+  AnalyticsQuery _query = const AnalyticsQuery();
 
   @override
   Widget build(BuildContext context) {
-    final a = analytics;
-    final cur = a.revenue.currency;
-    String money(int v) => formatMoney(v, currency: cur, free: '0 ₸');
-    final maxSold = a.byTicketType.fold<int>(
-      1,
-      (m, t) => t.sold > m ? t.sold : m,
-    );
+    final key = (widget.eventId, _query);
+    final analytics = ref.watch(eventAnalyticsProvider(key));
+    final ticketTypes =
+        ref.watch(ticketTypesProvider(widget.eventId)).asData?.value ??
+        const <OrganizerTicketType>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        InfoCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${a.sold} / ${a.capacity} ${context.tr('tickets sold')}',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              Bar(fraction: a.capacity == 0 ? 0 : a.sold / a.capacity),
-              const SizedBox(height: 8),
-              Text(
-                '${context.tr('Reserved')}: ${a.reserved} · ${context.tr('Remaining')}: ${a.remaining}',
-                style: const TextStyle(color: Brand.muted),
-              ),
-            ],
-          ),
+        AnalyticsFilterBar(
+          query: _query,
+          timezone: widget.timezone,
+          ticketTypes: ticketTypes,
+          onChanged: (q) => setState(() => _query = q),
         ),
-        InfoCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.tr('Revenue'),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              InfoRow(context.tr('Gross'), money(a.revenue.grossMinor)),
-              InfoRow(context.tr('Discounts'), money(a.revenue.discountsMinor)),
-              InfoRow(context.tr('Refunds'), money(a.revenue.refundsMinor)),
-              InfoRow(context.tr('Net'), money(a.revenue.netMinor)),
-              Text(
-                context.tr('Payments are simulated.'),
-                style: const TextStyle(color: Brand.muted, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-        InfoCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.tr('Check-in'),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              Bar(fraction: a.issued == 0 ? 0 : a.checkedIn / a.issued),
-              const SizedBox(height: 8),
-              Text(
-                '${a.checkedIn} / ${a.issued} ${context.tr('checked in')} (${a.checkedInPercent.toStringAsFixed(0)}%)',
-                style: const TextStyle(color: Brand.muted),
-              ),
-            ],
-          ),
-        ),
-        if (a.byTicketType.isNotEmpty)
-          InfoCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.tr('Sales by ticket type'),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 10),
-                for (final t in a.byTicketType)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(child: Text(t.name)),
-                            Text(
-                              '${t.sold} · ${money(t.revenueMinor)}',
-                              style: const TextStyle(color: Brand.muted),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Bar(fraction: t.sold / maxSold),
-                      ],
-                    ),
-                  ),
-              ],
+        const SizedBox(height: 12),
+        analytics.when(
+          skipLoadingOnReload: true,
+          loading: () => const SizedBox(height: 120, child: LoadingView()),
+          error: (e, _) => SizedBox(
+            height: 150,
+            child: ErrorView(
+              error: e,
+              onRetry: () => ref.invalidate(eventAnalyticsProvider(key)),
             ),
           ),
-      ],
-    );
-  }
-}
-
-/// A horizontal progress bar drawn with containers.
-class Bar extends StatelessWidget {
-  const Bar({required this.fraction, super.key});
-
-  final double fraction;
-
-  @override
-  Widget build(BuildContext context) {
-    final f = fraction.isNaN ? 0.0 : fraction.clamp(0.0, 1.0);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        height: 10,
-        color: Brand.pale,
-        alignment: Alignment.centerLeft,
-        child: FractionallySizedBox(
-          widthFactor: f,
-          child: Container(
-            decoration: const BoxDecoration(gradient: Brand.gradient),
+          data: (a) => AnalyticsPanel(
+            analytics: a,
+            timezone: widget.timezone,
+            bucket: _query.bucket,
+            onBucketChanged: (b) =>
+                setState(() => _query = _query.withBucket(b)),
           ),
         ),
-      ),
+      ],
     );
   }
 }

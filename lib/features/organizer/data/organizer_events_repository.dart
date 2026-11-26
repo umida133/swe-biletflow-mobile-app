@@ -5,6 +5,7 @@ import 'package:biletflow/core/format/formatters.dart';
 import 'package:biletflow/core/network/api_call.dart';
 import 'package:biletflow/core/network/api_client.dart';
 import 'package:biletflow/core/network/api_exception.dart';
+import 'package:biletflow/features/organizer/domain/analytics_query.dart';
 import 'package:biletflow/features/organizer/domain/organizer_models.dart';
 
 /// Server-side filter for the organizer event list.
@@ -62,8 +63,15 @@ class OrganizerEventsRepository {
   Future<OrganizerEvent> get(String id) async =>
       OrganizerEvent.fromJson(await _dio.getMap('/events/$id'));
 
-  Future<EventAnalytics> analytics(String id) async =>
-      EventAnalytics.fromJson(await _dio.getMap('/events/$id/analytics'));
+  Future<EventAnalytics> analytics(
+    String id, {
+    AnalyticsQuery query = const AnalyticsQuery(),
+  }) async => EventAnalytics.fromJson(
+    await _dio.getMap(
+      '/events/$id/analytics',
+      query: withoutNulls(query.queryParams),
+    ),
+  );
 
   Map<String, dynamic> _body(EventDraft d) => {
     'title': d.title,

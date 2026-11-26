@@ -1,6 +1,57 @@
 /// Russian / Kazakh translations for this feature. Keys are the English text
 /// passed to `context.tr(...)`; values are `[ru, kk]`.
 const attendeeStrings = <String, List<String>>{
+  'applied from your link': [
+    'применён по вашей ссылке',
+    'сілтемеңіз арқылы қолданылды',
+  ],
+  'from your link will be applied once you choose tickets': [
+    'из вашей ссылки будет применён после выбора билетов',
+    'сілтемеңізден билеттерді таңдағаннан кейін қолданылады',
+  ],
+  'This promo link is invalid or has expired.': [
+    'Промо-ссылка недействительна или истекла.',
+    'Промо-сілтеме жарамсыз немесе мерзімі өткен.',
+  ],
+  'This promo link is for a different event.': [
+    'Эта промо-ссылка относится к другому событию.',
+    'Бұл промо-сілтеме басқа іс-шараға арналған.',
+  ],
+  'Promo link or QR': ['Промо-ссылка или QR', 'Промо-сілтеме немесе QR'],
+  'Paste a promo link or code': [
+    'Вставьте промо-ссылку или код',
+    'Промо-сілтемені немесе кодты қойыңыз',
+  ],
+  'Promo link or code': ['Промо-ссылка или код', 'Промо-сілтеме немесе код'],
+  'Open link': ['Открыть ссылку', 'Сілтемені ашу'],
+  'Scan QR': ['Сканировать QR', 'QR сканерлеу'],
+  'Scan a promo QR': ['Сканируйте промо-QR', 'Промо-QR сканерлеңіз'],
+  'This is not a valid promo link.': [
+    'Это не промо-ссылка.',
+    'Бұл жарамды промо-сілтеме емес.',
+  ],
+  'Camera is not available. Paste the link instead.': [
+    'Камера недоступна. Вставьте ссылку.',
+    'Камера қолжетімсіз. Сілтемені қойыңыз.',
+  ],
+  'Download PDF': ['Скачать PDF', 'PDF жүктеу'],
+  'Print': ['Печать', 'Басып шығару'],
+  'Could not prepare the PDF.': [
+    'Не удалось подготовить PDF.',
+    'PDF дайындау мүмкін болмады.',
+  ],
+  'PDF is not available for cancelled or refunded tickets.': [
+    'PDF недоступен для отменённых или возвращённых билетов.',
+    'Бас тартылған немесе қайтарылған билеттер үшін PDF қолжетімсіз.',
+  ],
+  'Any date': ['Любая дата', 'Кез келген күн'],
+  'This week': ['На этой неделе', 'Осы аптада'],
+  'This month': ['В этом месяце', 'Осы айда'],
+  'Include past events': ['Прошедшие события', 'Өткен іс-шаралар'],
+  'Try another search, category or date.': [
+    'Попробуйте другой запрос, категорию или дату.',
+    'Басқа сұранысты, санатты немесе күнді көріңіз.',
+  ],
   'Copy full QR text': [
     'Скопировать полный текст QR',
     'QR толық мәтінін көшіру',

@@ -1,6 +1,11 @@
 /// Russian / Kazakh translations for this feature. Keys are the English text
 /// passed to `context.tr(...)`; values are `[ru, kk]`.
 const adminStrings = <String, List<String>>{
+  'Support cases': ['Обращения в поддержку', 'Қолдау өтініштері'],
+  'Escalated requests and reported events': [
+    'Эскалированные обращения и жалобы на события',
+    'Жоғарылатылған өтініштер және іс-шараларға шағымдар',
+  ],
   'Platform admin': ['Администратор платформы', 'Платформа әкімшісі'],
   'Search the platform': ['Поиск по платформе', 'Платформадан іздеу'],
   'Name, email or event title': [

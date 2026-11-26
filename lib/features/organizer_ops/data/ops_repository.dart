@@ -7,6 +7,7 @@ import 'package:biletflow/core/format/formatters.dart';
 import 'package:biletflow/core/network/api_call.dart';
 import 'package:biletflow/core/network/api_client.dart';
 import 'package:biletflow/core/network/api_exception.dart';
+import 'package:biletflow/features/organizer/domain/date_range_filter.dart';
 import 'package:biletflow/features/organizer_ops/domain/ops_models.dart';
 
 final organizerOpsRepositoryProvider = Provider<OrganizerOpsRepository>(
@@ -152,14 +153,25 @@ class OrganizerOpsRepository {
 
   // ---- timeline ----
 
+  /// [actionType] is an exact type (`event.published`) or a module prefix
+  /// (`ticket_type` matches every `ticket_type.*`).
   Future<Paged<TimelineEntry>> timeline(
     String eventId, {
     int limit = 30,
     int offset = 0,
+    String? actionType,
+    String? actorId,
+    DateRangeFilter range = const DateRangeFilter(),
   }) => _dio.getPage(
     '/events/$eventId/timeline',
     TimelineEntry.fromJson,
-    query: {'limit': limit, 'offset': offset},
+    query: withoutNulls({
+      'limit': limit,
+      'offset': offset,
+      'action_type': actionType,
+      'actor_id': actorId,
+      ...range.queryParams,
+    }),
   );
 
   // ---- paid sales ----

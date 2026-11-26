@@ -10,6 +10,7 @@ import 'package:biletflow/features/check_in/data/door_repository.dart';
 import 'package:biletflow/features/check_in/domain/admission_ticket.dart';
 import 'package:biletflow/features/events/presentation/event_selection_screen.dart';
 import 'package:biletflow/features/events/presentation/events_controller.dart';
+import 'package:biletflow/features/scanner/domain/scan_result.dart';
 import 'package:biletflow/shared/widgets/ui_kit.dart';
 
 /// Asks for confirmation, reverses the check-in, and reports whether it worked.
@@ -60,6 +61,23 @@ class EventAttendees extends ConsumerStatefulWidget {
 class _EventAttendeesState extends ConsumerState<EventAttendees> {
   String _query = '';
   String _filter = 'All';
+  Future<void> _checkIn(AdmissionTicket t) async {
+    try {
+      final result = await ref.read(doorActionsProvider).checkIn(t);
+      if (!mounted) return;
+      showMessage(
+        context,
+        result.outcome.allowsEntry
+            ? (Env.useStubData ? 'Demo check-in recorded' : 'Check-in recorded')
+            : result.outcome == ScanOutcome.failed
+            ? result.message
+            : 'Do not admit',
+      );
+    } on ApiException catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(admissionTicketsProvider(widget.eventId));
@@ -69,7 +87,6 @@ class _EventAttendeesState extends ConsumerState<EventAttendees> {
         !demo || ref.watch(admissionStoreProvider).connectionAvailable;
     final canCheckIn = event?.canCheckIn ?? false;
     final canUndo = event?.canUndo ?? false;
-    final manual = ref.watch(doorActionsProvider).manualCheckInAvailable;
     final all = async.value ?? const <AdmissionTicket>[];
     final results = all
         .where(
@@ -123,14 +140,6 @@ class _EventAttendeesState extends ConsumerState<EventAttendees> {
           ),
         ),
         const SizedBox(height: 12),
-        if (!manual && canCheckIn)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Text(
-              context.tr('Check people in by scanning their ticket QR code.'),
-              style: const TextStyle(fontSize: 12, color: Brand.muted),
-            ),
-          ),
         Expanded(
           child: async.isLoading && all.isEmpty
               ? const LoadingView()
@@ -227,46 +236,10 @@ class _EventAttendeesState extends ConsumerState<EventAttendees> {
                                         icon: const Icon(Icons.undo, size: 18),
                                         label: Text(context.tr('Undo')),
                                       ),
-                                  ] else if (manual)
+                                  ] else
                                     FilledButton(
                                       onPressed: connected
-                                          ? () {
-                                              try {
-                                                final result = ref
-                                                    .read(
-                                                      admissionStoreProvider
-                                                          .notifier,
-                                                    )
-                                                    .verify(
-                                                      eventId: t.eventId,
-                                                      code: t.id,
-                                                    );
-                                                ScaffoldMessenger.of(
-                                                  context,
-                                                ).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(
-                                                      context.tr(
-                                                        result
-                                                                .outcome
-                                                                .allowsEntry
-                                                            ? 'Demo check-in recorded'
-                                                            : 'Do not admit',
-                                                      ),
-                                                    ),
-                                                  ),
-                                                );
-                                              } on ApiException catch (e) {
-                                                ScaffoldMessenger.of(context)
-                                                    .showSnackBar(
-                                                      SnackBar(
-                                                        content: Text(
-                                                          context.tr(e.message),
-                                                        ),
-                                                      ),
-                                                    );
-                                              }
-                                            }
+                                          ? () => _checkIn(t)
                                           : null,
                                       child: Text(context.tr('Check in')),
                                     ),

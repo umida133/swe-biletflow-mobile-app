@@ -47,9 +47,16 @@ String promoErrorText(String? code, String? serverMessage) => switch (code) {
 
 /// Event details, ticket selection, promo code, seat picking.
 class PublicEventScreen extends ConsumerStatefulWidget {
-  const PublicEventScreen({required this.eventId, super.key});
+  const PublicEventScreen({
+    required this.eventId,
+    this.campaignToken,
+    super.key,
+  });
 
   final String eventId;
+
+  /// Opaque token from a Campaign QR / link (`?c=`); resolved to a promo code.
+  final String? campaignToken;
 
   @override
   ConsumerState<PublicEventScreen> createState() => _PublicEventScreenState();
@@ -65,6 +72,12 @@ class _PublicEventScreenState extends ConsumerState<PublicEventScreen> {
   int _promoGeneration = 0;
   bool _inCheckout = false;
 
+  /// Promo code that came from a campaign link, waiting for tickets to be
+  /// chosen so it can be quoted.
+  String? _linkCode;
+  bool _linkPending = false;
+  String? _linkError;
+
   final List<SeatChoice> _seats = [];
   List<SeatHold> _holds = const [];
   bool _holding = false;
@@ -74,6 +87,36 @@ class _PublicEventScreenState extends ConsumerState<PublicEventScreen> {
   void initState() {
     super.initState();
     _seating = ref.read(seatingRepositoryProvider);
+    final token = widget.campaignToken;
+    if (token != null && token.isNotEmpty) unawaited(_resolveLink(token));
+  }
+
+  Future<void> _resolveLink(String token) async {
+    try {
+      final link = await ref
+          .read(catalogRepositoryProvider)
+          .resolveCampaign(token);
+      if (!mounted) return;
+      if (link.eventId != widget.eventId) {
+        setState(
+          () => _linkError = 'This promo link is for a different event.',
+        );
+        return;
+      }
+      setState(() {
+        _linkCode = link.code;
+        _linkPending = true;
+        _promo.text = link.code;
+      });
+      if (_totalQuantity > 0) _quantitiesChanged();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _linkError = e.code == 'campaign_not_found' || e.statusCode == 404
+            ? 'This promo link is invalid or has expired.'
+            : e.message;
+      });
+    }
   }
 
   @override
@@ -114,6 +157,9 @@ class _PublicEventScreenState extends ConsumerState<PublicEventScreen> {
         _quote = null;
         _checkingPromo = false;
       });
+    } else if (_linkPending && _appliedCode == null) {
+      _linkPending = false;
+      unawaited(_applyPromo());
     } else if (_appliedCode != null) {
       unawaited(_applyPromo(silent: true));
     }
@@ -388,6 +434,7 @@ class _PublicEventScreenState extends ConsumerState<PublicEventScreen> {
           Text(event.title, style: theme.textTheme.headlineMedium),
           const SizedBox(height: 10),
           ..._notices(context, event),
+          ..._linkBanner(context),
           InfoCard(
             child: Column(
               children: [
@@ -506,6 +553,50 @@ class _PublicEventScreenState extends ConsumerState<PublicEventScreen> {
         ],
       ),
     );
+  }
+
+  List<Widget> _linkBanner(BuildContext context) {
+    final code = _linkCode;
+    final String? text;
+    var danger = false;
+    if (_linkError != null) {
+      text = context.tr(_linkError!);
+      danger = true;
+    } else if (code == null) {
+      text = null;
+    } else if (_appliedCode == code) {
+      text =
+          '${context.tr('Promo code')} $code '
+          '${context.tr('applied from your link')}';
+    } else if (_linkPending) {
+      text =
+          '${context.tr('Promo code')} $code '
+          '${context.tr('from your link will be applied once you choose tickets')}';
+    } else {
+      text = null;
+    }
+    if (text == null) return const [];
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Container(
+          key: const ValueKey('campaign-banner'),
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: danger ? Brand.dangerSoft : Brand.pale,
+            borderRadius: BorderRadius.circular(Brand.radiusSm),
+          ),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: danger ? Brand.danger : Brand.accentStrong,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    ];
   }
 
   List<Widget> _notices(BuildContext context, EventDetail event) {

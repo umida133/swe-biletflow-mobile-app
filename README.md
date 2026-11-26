@@ -25,6 +25,11 @@ Set `USE_STUB_DATA=true` for the old offline door-staff demo (described below). 
 
 Live contract tests (need the backend running): `flutter test test/live --dart-define=LIVE_API=http://localhost:8000`.
 
+## Links and dev networking
+
+- **Deep links:** `biletflow://app/verify-email?token=…`, `/reset-password?token=…`, `/events/<id>?c=<campaign token>`, `/orders/<id>`, `/tickets/<id>`. A link opened while signed out is shown after sign-in. Web-style paths inside the app (e.g. `/events/<id>?c=…`) map to the same pages.
+- **Plain http:// to a dev backend:** allowed in Android debug builds and for local-network addresses on iOS; release builds stay https-only. Use `API_BASE_URL=http://10.0.2.2:8000` (Android emulator) or `http://<laptop LAN IP>:8000` (real phone).
+
 ## Door-staff demo mode (`USE_STUB_DATA=true`)
 
 The sections below describe the offline demo of the Event Admin flow. It does not authenticate real staff or validate ticket signatures.

@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:printing/printing.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:biletflow/core/design/app_theme.dart';
 import 'package:biletflow/core/format/formatters.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
+import 'package:biletflow/core/network/api_exception.dart';
 import 'package:biletflow/core/router/app_routes.dart';
 import 'package:biletflow/features/attendee/data/catalog_repository.dart';
 import 'package:biletflow/features/attendee/data/tickets_repository.dart';
@@ -51,13 +53,91 @@ class TicketDetailScreen extends ConsumerWidget {
   }
 }
 
-class _TicketBody extends ConsumerWidget {
+class _TicketBody extends ConsumerStatefulWidget {
   const _TicketBody({required this.ticket});
 
   final Ticket ticket;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_TicketBody> createState() => _TicketBodyState();
+}
+
+class _TicketBodyState extends ConsumerState<_TicketBody> {
+  bool _busy = false;
+
+  Ticket get ticket => widget.ticket;
+
+  /// Fetches the PDF, then hands it to [deliver] (share/save or print).
+  Future<void> _pdf(Future<void> Function(Uint8List bytes) deliver) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final bytes = Uint8List.fromList(
+        await ref.read(ticketsRepositoryProvider).pdf(ticket.id),
+      );
+      await deliver(bytes);
+    } on ApiException catch (e) {
+      if (mounted) showError(context, e);
+    } on Object catch (_) {
+      if (mounted) showError(context, 'Could not prepare the PDF.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _pdfActions(BuildContext context) {
+    if (ticket.isWithdrawn) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          context.tr('PDF is not available for cancelled or refunded tickets.'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      );
+    }
+    const spinner = SizedBox(
+      width: 18,
+      height: 18,
+      child: CircularProgressIndicator(strokeWidth: 2),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => _pdf(
+                      (bytes) => Printing.sharePdf(
+                        bytes: bytes,
+                        filename: 'ticket-${ticket.ticketCode}.pdf',
+                      ),
+                    ),
+              icon: _busy ? spinner : const Icon(Icons.picture_as_pdf_outlined),
+              label: Text(context.tr('Download PDF')),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _pdf(
+                    (bytes) async => Printing.layoutPdf(
+                      name: 'ticket-${ticket.ticketCode}.pdf',
+                      onLayout: (_) async => bytes,
+                    ),
+                  ),
+            icon: const Icon(Icons.print_outlined),
+            label: Text(context.tr('Print')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final t = ticket;
     final calendar = ref.watch(_ticketCalendarProvider(t.event.id));
@@ -219,6 +299,7 @@ class _TicketBody extends ConsumerWidget {
             ],
           ),
         ),
+        _pdfActions(context),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => context.push(AppRoutes.event(t.event.id)),

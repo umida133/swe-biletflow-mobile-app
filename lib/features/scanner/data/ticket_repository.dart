@@ -69,20 +69,8 @@ class LiveTicketRepository implements TicketRepository {
       );
     } on DioException catch (error) {
       final failure = ApiException.unwrap(error);
-      final details = failure.details;
-      final result = details is Map
-          ? details['result'] as String?
-          : failure.code;
-      if (result != null && ScanResult.verdictCodes.contains(result)) {
-        return ScanResult.fromCheckIn(
-          code,
-          result: result,
-          message: failure.message,
-          ticket: details is Map
-              ? details['ticket'] as Map<String, dynamic>?
-              : null,
-        );
-      }
+      final verdict = ScanResult.fromRejection(code, failure);
+      if (verdict != null) return verdict;
       throw failure;
     }
   }

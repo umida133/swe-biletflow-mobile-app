@@ -377,7 +377,7 @@ class _EventActivityState extends ConsumerState<EventActivity> {
               for (final entry in [
                 (null, 'All'),
                 (false, 'Check-in'),
-                if (Env.useStubData) (true, 'Reversal'),
+                (true, 'Reversal'),
               ])
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -441,7 +441,7 @@ class _EventActivityState extends ConsumerState<EventActivity> {
                       ),
                       subtitle: Text(
                         [
-                          a.ticketId,
+                          if (a.ticketId.isNotEmpty) a.ticketId,
                           if (a.actor.isNotEmpty) a.actor,
                           eventDate(a.at),
                         ].join('\n'),

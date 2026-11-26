@@ -84,6 +84,12 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> {
         AppRoutes.adminEvents,
       ),
       (
+        'Support cases',
+        'Escalated requests and reported events',
+        Icons.support_agent_outlined,
+        AppRoutes.support,
+      ),
+      (
         'Orders',
         'Every order on the platform',
         Icons.receipt_long_outlined,

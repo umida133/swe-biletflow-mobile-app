@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:biletflow/features/attendee/domain/date_filter.dart';
+import 'package:biletflow/features/attendee/presentation/widgets/calendar_buttons.dart';
+
 import 'package:biletflow/features/attendee/data/catalog_repository.dart';
 import 'package:biletflow/features/attendee/data/orders_repository.dart';
 import 'package:biletflow/features/attendee/data/seating_repository.dart';
@@ -10,6 +13,81 @@ import '../../core/network/fake_http_adapter.dart';
 import 'attendee_models_test.dart';
 
 void main() {
+  test('catalog sends date range and include_past as UTC instants', () async {
+    final a = FakeHttpAdapter(
+      (_) => FakeHttpAdapter.json({
+        'items': <Object>[],
+        'total': 0,
+        'limit': 20,
+        'offset': 0,
+      }),
+    );
+    await CatalogRepository(fakeDio(a)).events(
+      dateFrom: DateTime.utc(2026, 11, 26, 19),
+      dateTo: DateTime.utc(2026, 11, 27, 19),
+      includePast: true,
+    );
+    expect(a.requests.single.queryParameters, {
+      'limit': 20,
+      'offset': 0,
+      'date_from': '2026-11-26T19:00:00.000Z',
+      'date_to': '2026-11-27T19:00:00.000Z',
+      'include_past': true,
+    });
+  });
+
+  test('date filters follow the Asia/Almaty calendar (UTC+5)', () {
+    // 2026-11-26 21:00Z is already Friday 27 Nov 02:00 in Almaty.
+    final now = DateTime.utc(2026, 11, 26, 21);
+    final today = dateRangeFor(DateFilter.today, now)!;
+    expect(today.from, DateTime.utc(2026, 11, 26, 19));
+    expect(today.to, DateTime.utc(2026, 11, 27, 19));
+    final week = dateRangeFor(DateFilter.week, now)!;
+    expect(week.from, DateTime.utc(2026, 11, 22, 19)); // Monday 23rd
+    expect(week.to, DateTime.utc(2026, 11, 29, 19));
+    final month = dateRangeFor(DateFilter.month, now)!;
+    expect(month.from, DateTime.utc(2026, 10, 31, 19));
+    expect(month.to, DateTime.utc(2026, 11, 30, 19));
+    expect(dateRangeFor(DateFilter.any, now), isNull);
+  });
+
+  test('loopback calendar links are pointed at the configured server', () {
+    const base = 'http://10.0.2.2:8000';
+    expect(
+      rewriteLoopbackUrl(
+        'http://localhost:8000/api/v1/events/e/calendar.ics',
+        base,
+      ),
+      'http://10.0.2.2:8000/api/v1/events/e/calendar.ics',
+    );
+    expect(
+      rewriteLoopbackUrl(
+        'http://127.0.0.1:9000/x?a=1',
+        'https://api.example.kz',
+      ),
+      'https://api.example.kz/x?a=1',
+    );
+    // Already the right host, or a public host: untouched.
+    expect(
+      rewriteLoopbackUrl('http://localhost:8000/a', 'http://localhost:8000'),
+      'http://localhost:8000/a',
+    );
+    expect(
+      rewriteLoopbackUrl('https://calendar.google.com/render?x=1', base),
+      'https://calendar.google.com/render?x=1',
+    );
+  });
+
+  test('ticket pdf requests the pdf endpoint as bytes', () async {
+    final a = FakeHttpAdapter((_) => FakeHttpAdapter.json({'x': 1}));
+    try {
+      await TicketsRepository(fakeDio(a)).pdf('t1');
+    } on Object {
+      // The fake adapter answers JSON; only the request matters here.
+    }
+    expect(a.requests.single.path, '/tickets/t1/pdf');
+  });
+
   test('catalog sends q, category and paging', () async {
     final a = FakeHttpAdapter(
       (_) => FakeHttpAdapter.json({

@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:biletflow/core/config/env.dart';
 import 'package:biletflow/core/network/api_call.dart';
 import 'package:biletflow/core/network/api_client.dart';
+import 'package:biletflow/core/network/api_exception.dart';
 import 'package:biletflow/features/auth/presentation/auth_controller.dart';
 import 'package:biletflow/features/check_in/data/demo_admission_store.dart';
 import 'package:biletflow/features/check_in/domain/admission_ticket.dart';
+import 'package:biletflow/features/scanner/domain/scan_result.dart';
 
 /// Door-staff numbers for one event.
 class DoorStats {
@@ -102,6 +104,49 @@ class LiveDoorRepository {
   Future<DoorStats> stats(String eventId) async =>
       DoorStats.fromJson(await _dio.getMap('/events/$eventId/checkin-stats'));
 
+  /// Manual check-in from the attendee list: `POST /checkin/by-ticket`. Same
+  /// verdicts as scanning. A closed window comes back as a failed result;
+  /// no network or a 403 throws [ApiException].
+  Future<ScanResult> checkInByTicket(String eventId, String ticketId) async {
+    try {
+      final body = await _dio.postMap(
+        '/checkin/by-ticket',
+        body: {
+          'event_id': eventId,
+          'ticket_id': ticketId,
+          'device_info': 'BiletFlow mobile',
+        },
+      );
+      return ScanResult.fromCheckIn(
+        ticketId,
+        result: body['result'] as String? ?? 'valid',
+        message: body['message'] as String? ?? '',
+        ticket: body['ticket'] as Map<String, dynamic>?,
+      );
+    } on ApiException catch (failure) {
+      final verdict = ScanResult.fromRejection(ticketId, failure);
+      if (verdict == null) rethrow;
+      return verdict;
+    }
+  }
+
+  /// `GET /events/{id}/check-ins`: newest first, check-ins and undos with the
+  /// staff member who did them.
+  Future<List<CheckInActivity>> feed(String eventId) async => [
+    for (final row in await _dio.getList(
+      '/events/$eventId/check-ins',
+      query: {'limit': 200},
+    ))
+      CheckInActivity(
+        eventId: eventId,
+        ticketId: '',
+        name: row['attendee_name'] as String? ?? '',
+        actor: row['actor_name'] as String? ?? '',
+        at: DateTime.parse(row['at'] as String),
+        reversed: row['action'] == 'reverse',
+      ),
+  ];
+
   /// `POST /checkin/{ticket_id}/reverse`.
   Future<void> reverse(String ticketId) =>
       _dio.postVoid('/checkin/$ticketId/reverse');
@@ -169,9 +214,14 @@ final doorStatsProvider = Provider.autoDispose
       return ref.watch(_liveStatsProvider(eventId));
     });
 
-/// Recent check-ins. The demo store records who did what; the backend has no
-/// activity feed for door staff yet, so live data is derived from the
-/// attendee list (check-in time, no actor, no reversals).
+final _liveFeedProvider = FutureProvider.autoDispose
+    .family<List<CheckInActivity>, String>((ref, eventId) {
+      ref.watch(doorRefreshProvider);
+      return ref.watch(liveDoorRepositoryProvider).feed(eventId);
+    });
+
+/// Recent check-ins and undos with the staff member, newest first: the demo
+/// store's record, or the backend feed.
 final doorActivityProvider = Provider.autoDispose
     .family<AsyncValue<List<CheckInActivity>>, String>((ref, eventId) {
       if (Env.useStubData) {
@@ -183,22 +233,7 @@ final doorActivityProvider = Provider.autoDispose
               .toList(),
         );
       }
-      return ref
-          .watch(_liveAttendeesProvider(eventId))
-          .whenData(
-            (tickets) => [
-              for (final t in tickets)
-                if (t.checkedInAt != null)
-                  CheckInActivity(
-                    eventId: eventId,
-                    ticketId: t.displayCode,
-                    name: t.name,
-                    actor: '',
-                    at: t.checkedInAt!,
-                    reversed: false,
-                  ),
-            ]..sort((a, b) => b.at.compareTo(a.at)),
-          );
+      return ref.watch(_liveFeedProvider(eventId));
     });
 
 /// Mutations on door data, hiding whether the demo store or the API is behind.
@@ -207,9 +242,20 @@ class DoorActions {
 
   final Ref _ref;
 
-  /// The backend has no check-in-by-ticket-id call yet (the attendee list does
-  /// not expose signed QR payloads), so manual check-in only exists in demo.
-  bool get manualCheckInAvailable => Env.useStubData;
+  /// Manual check-in from the attendee list (QR unreadable). Returns the
+  /// verdict; the caller reports it.
+  Future<ScanResult> checkIn(AdmissionTicket ticket) async {
+    if (Env.useStubData) {
+      return _ref
+          .read(admissionStoreProvider.notifier)
+          .verify(eventId: ticket.eventId, code: ticket.id);
+    }
+    final result = await _ref
+        .read(liveDoorRepositoryProvider)
+        .checkInByTicket(ticket.eventId, ticket.id);
+    _ref.read(doorRefreshProvider.notifier).bump();
+    return result;
+  }
 
   Future<void> undo(AdmissionTicket ticket) async {
     if (Env.useStubData) {

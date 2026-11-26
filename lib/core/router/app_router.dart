@@ -53,6 +53,8 @@ const _publicPaths = {
   AppRoutes.verifyEmail,
 };
 
+String _query(GoRouterState s) => s.uri.hasQuery ? '?${s.uri.query}' : '';
+
 /// The app's single [GoRouter].
 ///
 /// Auth is enforced here rather than in each screen: [redirect] is the only
@@ -73,6 +75,9 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   String id(GoRouterState s) => s.pathParameters['id'] ?? '';
 
+  // A deep link opened before the user was signed in: shown after sign-in.
+  String? pendingLink;
+
   final router = GoRouter(
     initialLocation: AppRoutes.splash,
     refreshListenable: refreshSignal,
@@ -83,23 +88,34 @@ final routerProvider = Provider<GoRouter>((ref) {
       final status = ref.read(authControllerProvider).status;
       final location = state.matchedLocation;
 
-      return switch (status) {
-        // Still restoring the token: hold everyone on the splash screen.
-        AuthStatus.unknown =>
-          location == AppRoutes.splash ? null : AppRoutes.splash,
+      switch (status) {
+        // Still restoring the token: hold everyone on the splash screen, but
+        // remember where a link wanted to go.
+        case AuthStatus.unknown:
+          if (location == AppRoutes.splash) return null;
+          pendingLink ??= state.uri.toString();
+          return AppRoutes.splash;
 
         // Signed out: only sign-in and account recovery are reachable.
-        AuthStatus.unauthenticated =>
-          _publicPaths.contains(location) ? null : AppRoutes.login,
+        case AuthStatus.unauthenticated:
+          if (_publicPaths.contains(location)) return null;
+          if (location != AppRoutes.splash) {
+            pendingLink ??= state.uri.toString();
+          }
+          return AppRoutes.login;
 
-        // Signed in: bounce away from splash/sign-in, otherwise allow.
-        AuthStatus.authenticated =>
-          location == AppRoutes.login ||
-                  location == AppRoutes.splash ||
-                  location == AppRoutes.register
-              ? AppRoutes.home
-              : null,
-      };
+        // Signed in: bounce away from splash/sign-in, to the pending link if
+        // there is one.
+        case AuthStatus.authenticated:
+          if (location == AppRoutes.login ||
+              location == AppRoutes.splash ||
+              location == AppRoutes.register) {
+            final target = pendingLink ?? AppRoutes.home;
+            pendingLink = null;
+            return target;
+          }
+          return null;
+      }
     },
     routes: <RouteBase>[
       simple(AppRoutes.splash, (_) => const SplashScreen()),
@@ -128,7 +144,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           simple('orders', (_) => const MyOrdersScreen()),
           GoRoute(
             path: 'events/:id',
-            builder: (context, state) => PublicEventScreen(eventId: id(state)),
+            builder: (context, state) => PublicEventScreen(
+              eventId: id(state),
+              campaignToken: state.uri.queryParameters['c'],
+            ),
             routes: [
               GoRoute(
                 path: 'checkout',
@@ -225,6 +244,25 @@ final routerProvider = Provider<GoRouter>((ref) {
           simple('admin/settings', (_) => const AdminSettingsScreen()),
           simple('admin/reports', (_) => const AdminReportsScreen()),
         ],
+      ),
+      // Web-style links (emails, campaign QR codes) open the matching page
+      // inside the app, with Home underneath.
+      GoRoute(
+        path: '/events/:id',
+        redirect: (context, state) =>
+            '${AppRoutes.event(id(state))}${_query(state)}',
+      ),
+      GoRoute(
+        path: '/orders/:id',
+        redirect: (context, state) => AppRoutes.order(id(state)),
+      ),
+      GoRoute(
+        path: '/tickets/:id',
+        redirect: (context, state) => AppRoutes.ticket(id(state)),
+      ),
+      GoRoute(
+        path: '/support/:id',
+        redirect: (context, state) => AppRoutes.supportCase(id(state)),
       ),
       // Tab roots are aliases for the shell.
       for (final tab in [

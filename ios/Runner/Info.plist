@@ -7,6 +7,25 @@
 	<!-- mobile_scanner: required to open the camera for ticket scanning. -->
 	<key>NSCameraUsageDescription</key>
 	<string>BiletFlow uses the camera to scan and verify event tickets.</string>
+	<!-- Plain http:// to a dev backend on the local network (LAN IP, .local);
+	     everything else still requires https. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<!-- biletflow://app/... links from emails and campaign QR codes. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>kz.biletflow.links</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>biletflow</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

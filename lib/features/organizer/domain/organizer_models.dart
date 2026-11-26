@@ -170,6 +170,7 @@ class RevenueBlock {
     required this.discountsMinor,
     required this.refundsMinor,
     required this.netMinor,
+    this.isSimulated = true,
   });
 
   factory RevenueBlock.fromJson(Map<String, dynamic>? json) => RevenueBlock(
@@ -178,6 +179,7 @@ class RevenueBlock {
     discountsMinor: json?['discounts_minor'] as int? ?? 0,
     refundsMinor: json?['refunds_minor'] as int? ?? 0,
     netMinor: json?['net_minor'] as int? ?? 0,
+    isSimulated: json?['is_simulated'] as bool? ?? true,
   );
 
   final String currency;
@@ -185,6 +187,9 @@ class RevenueBlock {
   final int discountsMinor;
   final int refundsMinor;
   final int netMinor;
+
+  /// Payments are demo money; the backend always flags it.
+  final bool isSimulated;
 }
 
 /// `GET /organizers/me/analytics/summary`.
@@ -240,6 +245,53 @@ class TicketTypeBreakdown {
   final int checkedIn;
 }
 
+/// One bar of the sales-over-time series (bucket start in the event zone).
+class SalesPoint {
+  const SalesPoint({
+    required this.bucketStart,
+    required this.tickets,
+    required this.revenueMinor,
+  });
+
+  factory SalesPoint.fromJson(Map<String, dynamic> json) => SalesPoint(
+    bucketStart: DateTime.parse(json['bucket_start'] as String),
+    tickets: json['tickets'] as int? ?? 0,
+    revenueMinor: json['revenue_minor'] as int? ?? 0,
+  );
+
+  final DateTime bucketStart;
+  final int tickets;
+  final int revenueMinor;
+}
+
+class CampaignBreakdown {
+  const CampaignBreakdown({
+    required this.campaignId,
+    required this.name,
+    required this.code,
+    required this.redemptions,
+    required this.discountMinor,
+    required this.revenueMinor,
+  });
+
+  factory CampaignBreakdown.fromJson(Map<String, dynamic> json) =>
+      CampaignBreakdown(
+        campaignId: json['campaign_id'] as String,
+        name: json['name'] as String? ?? '',
+        code: json['code'] as String? ?? '',
+        redemptions: json['redemptions'] as int? ?? 0,
+        discountMinor: json['discount_minor'] as int? ?? 0,
+        revenueMinor: json['revenue_minor'] as int? ?? 0,
+      );
+
+  final String campaignId;
+  final String name;
+  final String code;
+  final int redemptions;
+  final int discountMinor;
+  final int revenueMinor;
+}
+
 /// `GET /events/{id}/analytics`.
 class EventAnalytics {
   const EventAnalytics({
@@ -249,10 +301,13 @@ class EventAnalytics {
     required this.remaining,
     required this.soldPercent,
     required this.revenue,
+    required this.salesOverTime,
     required this.byTicketType,
+    required this.byCampaign,
     required this.issued,
     required this.checkedIn,
     required this.checkedInPercent,
+    required this.noShowPercent,
   });
 
   factory EventAnalytics.fromJson(Map<String, dynamic> json) {
@@ -265,13 +320,22 @@ class EventAnalytics {
       remaining: cap['remaining'] as int? ?? 0,
       soldPercent: (cap['sold_percent'] as num?)?.toDouble() ?? 0,
       revenue: RevenueBlock.fromJson(json['revenue'] as Map<String, dynamic>?),
+      salesOverTime: [
+        for (final p in (json['sales_over_time'] as List<dynamic>? ?? const []))
+          SalesPoint.fromJson(p as Map<String, dynamic>),
+      ],
       byTicketType: [
         for (final t in (json['by_ticket_type'] as List<dynamic>? ?? const []))
           TicketTypeBreakdown.fromJson(t as Map<String, dynamic>),
       ],
+      byCampaign: [
+        for (final c in (json['by_campaign'] as List<dynamic>? ?? const []))
+          CampaignBreakdown.fromJson(c as Map<String, dynamic>),
+      ],
       issued: att['issued'] as int? ?? 0,
       checkedIn: att['checked_in'] as int? ?? 0,
       checkedInPercent: (att['checked_in_percent'] as num?)?.toDouble() ?? 0,
+      noShowPercent: (att['no_show_percent'] as num?)?.toDouble(),
     );
   }
 
@@ -281,10 +345,15 @@ class EventAnalytics {
   final int remaining;
   final double soldPercent;
   final RevenueBlock revenue;
+  final List<SalesPoint> salesOverTime;
   final List<TicketTypeBreakdown> byTicketType;
+  final List<CampaignBreakdown> byCampaign;
   final int issued;
   final int checkedIn;
   final double checkedInPercent;
+
+  /// `null` until the event has ended.
+  final double? noShowPercent;
 }
 
 /// Organizer view of a ticket type (`TicketTypeRead` with counters).

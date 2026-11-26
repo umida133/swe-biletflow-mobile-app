@@ -39,6 +39,14 @@ final _allStrings = <String, List<String>>{
 };
 
 const _strings = <String, List<String>>{
+  'Check-in is not open for this event.': [
+    'Для этого события вход сейчас закрыт.',
+    'Бұл іс-шара үшін кіру қазір жабық.',
+  ],
+  'Full QR text (starts with T1.)': [
+    'Полный текст QR (начинается с T1.)',
+    'QR толық мәтіні (T1.-ден басталады)',
+  ],
   'Check-in recorded': ['Вход отмечен', 'Кіру белгіленді'],
   'Discover': ['Афиша', 'Іс-шаралар'],
   'Organize': ['Организатор', 'Ұйымдастырушы'],

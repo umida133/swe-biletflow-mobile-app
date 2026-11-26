@@ -281,7 +281,11 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             autocorrect: false,
             textInputAction: TextInputAction.go,
             decoration: InputDecoration(
-              labelText: context.tr('Ticket code'),
+              labelText: context.tr(
+                Env.useStubData
+                    ? 'Ticket code'
+                    : 'Full QR text (starts with T1.)',
+              ),
               errorText: _manualError,
               hintText: 'BF-1001',
               prefixIcon: const Icon(Icons.confirmation_number_outlined),

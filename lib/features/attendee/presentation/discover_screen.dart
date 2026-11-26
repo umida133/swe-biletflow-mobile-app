@@ -8,7 +8,9 @@ import 'package:biletflow/core/l10n/app_strings.dart';
 import 'package:biletflow/core/network/api_exception.dart';
 import 'package:biletflow/core/router/app_routes.dart';
 import 'package:biletflow/features/attendee/data/catalog_repository.dart';
+import 'package:biletflow/features/attendee/domain/date_filter.dart';
 import 'package:biletflow/features/attendee/domain/event_models.dart';
+import 'package:biletflow/features/attendee/presentation/widgets/campaign_link_sheet.dart';
 import 'package:biletflow/features/attendee/presentation/widgets/event_card.dart';
 import 'package:biletflow/shared/widgets/ui_kit.dart';
 
@@ -28,6 +30,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   final _search = TextEditingController();
   Timer? _debounce;
   String? _category;
+  DateFilter _date = DateFilter.any;
+  bool _includePast = false;
   List<EventSummary> _items = const [];
   int _total = 0;
   bool _loading = true;
@@ -59,11 +63,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       }
     });
     try {
+      final range = dateRangeFor(_date, DateTime.now());
       final page = await ref
           .read(catalogRepositoryProvider)
           .events(
             query: _search.text,
             category: _category,
+            dateFrom: range?.from,
+            dateTo: range?.to,
+            includePast: _includePast,
             limit: _pageSize,
             offset: more ? _items.length : 0,
           );
@@ -102,12 +110,50 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     unawaited(_reload());
   }
 
-  bool get _filtered => _search.text.trim().isNotEmpty || _category != null;
+  void _selectDate(DateFilter date) {
+    if (_date == date) return;
+    setState(() => _date = date);
+    unawaited(_reload());
+  }
+
+  void _setIncludePast(bool value) {
+    setState(() => _includePast = value);
+    unawaited(_reload());
+  }
+
+  bool get _filtered =>
+      _search.text.trim().isNotEmpty ||
+      _category != null ||
+      _date != DateFilter.any ||
+      _includePast;
+
+  static const _dateLabels = {
+    DateFilter.any: 'Any date',
+    DateFilter.today: 'Today',
+    DateFilter.week: 'This week',
+    DateFilter.month: 'This month',
+  };
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('Discover events'))),
+      appBar: AppBar(
+        title: Text(context.tr('Discover events')),
+        actions: [
+          IconButton(
+            tooltip: context.tr('Promo link or QR'),
+            icon: const Icon(Icons.qr_code_scanner),
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              showDragHandle: true,
+              builder: (_) => CampaignLinkSheet(
+                repository: ref.read(catalogRepositoryProvider),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
@@ -161,6 +207,29 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               ],
             ),
           ),
+          SizedBox(
+            height: 48,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              children: [
+                for (final d in DateFilter.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(context.tr(_dateLabels[d]!)),
+                      selected: _date == d,
+                      onSelected: (_) => _selectDate(d),
+                    ),
+                  ),
+                FilterChip(
+                  label: Text(context.tr('Include past events')),
+                  selected: _includePast,
+                  onSelected: _setIncludePast,
+                ),
+              ],
+            ),
+          ),
           Expanded(child: _body(context)),
         ],
       ),
@@ -185,7 +254,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 _filtered ? 'No events match' : 'No upcoming events yet',
               ),
               message: _filtered
-                  ? context.tr('Try another search or category.')
+                  ? context.tr('Try another search, category or date.')
                   : null,
             ),
           ],

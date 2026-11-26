@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:biletflow/core/network/api_exception.dart';
+
 /// The verdict the backend returns for a scanned ticket code.
 enum ScanOutcome {
   /// Ticket is genuine, for this event, and had not been used yet.
@@ -74,6 +76,30 @@ class ScanResult {
       checkedInAt: checkedIn == null ? null : DateTime.parse(checkedIn),
       seat: seat.isEmpty ? null : seat,
       ticketId: ticket?['ticket_id'] as String?,
+    );
+  }
+
+  /// The verdict hidden in a 409/422 check-in error, or null when [failure] is
+  /// not a verdict (no network, 403, 5xx...). A closed check-in window is
+  /// reported as an incomplete check, never as a ticket problem.
+  static ScanResult? fromRejection(String code, ApiException failure) {
+    if (failure.code == 'check_in_closed') {
+      return ScanResult(
+        code: code,
+        outcome: ScanOutcome.failed,
+        message: 'Check-in is not open for this event.',
+      );
+    }
+    final details = failure.details;
+    final result = details is Map ? details['result'] as String? : failure.code;
+    if (result == null || !verdictCodes.contains(result)) return null;
+    return ScanResult.fromCheckIn(
+      code,
+      result: result,
+      message: failure.message,
+      ticket: details is Map
+          ? details['ticket'] as Map<String, dynamic>?
+          : null,
     );
   }
 

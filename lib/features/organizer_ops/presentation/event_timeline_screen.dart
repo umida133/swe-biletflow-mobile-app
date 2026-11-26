@@ -5,6 +5,8 @@ import 'package:biletflow/core/design/app_theme.dart';
 import 'package:biletflow/core/format/formatters.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
 import 'package:biletflow/core/network/api_call.dart';
+import 'package:biletflow/features/organizer/domain/date_range_filter.dart';
+import 'package:biletflow/features/organizer/presentation/date_range_chips.dart';
 import 'package:biletflow/features/organizer_ops/data/ops_repository.dart';
 import 'package:biletflow/features/organizer_ops/domain/ops_models.dart';
 import 'package:biletflow/features/organizer_ops/presentation/ops_common.dart';
@@ -23,6 +25,8 @@ class EventTimelineScreen extends ConsumerStatefulWidget {
 
 class _EventTimelineScreenState extends ConsumerState<EventTimelineScreen> {
   late final PagedLoader<TimelineEntry> _loader;
+  String? _module;
+  DateRangeFilter _range = const DateRangeFilter();
 
   @override
   void initState() {
@@ -32,7 +36,22 @@ class _EventTimelineScreenState extends ConsumerState<EventTimelineScreen> {
 
   Future<Paged<TimelineEntry>> _fetch(int offset) => ref
       .read(organizerOpsRepositoryProvider)
-      .timeline(widget.eventId, offset: offset);
+      .timeline(
+        widget.eventId,
+        offset: offset,
+        actionType: _module,
+        range: _range,
+      );
+
+  void _setModule(String? module) {
+    setState(() => _module = module);
+    _loader.reload();
+  }
+
+  void _setRange(DateRangeFilter range) {
+    setState(() => _range = range);
+    _loader.reload();
+  }
 
   @override
   void dispose() {
@@ -57,12 +76,46 @@ class _EventTimelineScreenState extends ConsumerState<EventTimelineScreen> {
         emptyTitle: 'No activity yet',
         emptyMessage: 'Changes to this event are recorded here.',
         emptyIcon: Icons.history,
+        header: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FilterChipRow(
+                options: timelineModules,
+                selected: _module,
+                onSelected: _setModule,
+              ),
+              DateRangeChips(
+                value: _range,
+                timezone: timezone ?? defaultEventZone,
+                onChanged: _setRange,
+              ),
+            ],
+          ),
+        ),
         itemBuilder: (context, entry) =>
             _TimelineTile(entry: entry, timezone: timezone),
       ),
     );
   }
 }
+
+/// Audit modules (the part of `action_type` before the dot) -> chip label.
+/// A null key is "All".
+const timelineModules = <String?, String>{
+  null: 'All',
+  'event': 'Event',
+  'ticket_type': 'Ticket types',
+  'order': 'Orders',
+  'payment': 'Payments',
+  'refund': 'Refunds',
+  'ticket': 'Tickets and check-in',
+  'campaign': 'Campaigns',
+  'promo': 'Promo codes',
+  'staff': 'Staff',
+  'support': 'Support',
+};
 
 /// Icon for an audit `action_type` such as `order.paid`.
 IconData timelineIcon(String actionType) {
