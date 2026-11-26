@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:biletflow/core/design/app_theme.dart';
 import 'package:biletflow/core/format/formatters.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
+import 'package:biletflow/core/network/api_exception.dart';
 import 'package:biletflow/features/organizer_ops/data/ops_repository.dart';
 import 'package:biletflow/features/organizer_ops/domain/ops_models.dart';
 import 'package:biletflow/features/organizer_ops/presentation/ops_common.dart';
@@ -361,6 +362,10 @@ class _CampaignFormState extends ConsumerState<CampaignForm> {
   bool _saving = false;
   String? _dateError;
 
+  /// Why the server refused the last save. Shown in the sheet, because a snack
+  /// bar would be hidden behind it.
+  String? _saveError;
+
   bool get _editing => widget.campaign != null;
 
   @override
@@ -416,6 +421,7 @@ class _CampaignFormState extends ConsumerState<CampaignForm> {
     }
     setState(() {
       _dateError = null;
+      _saveError = null;
       _saving = true;
     });
     final value = _type == 'percent'
@@ -441,8 +447,10 @@ class _CampaignFormState extends ConsumerState<CampaignForm> {
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _saving = false);
-      showError(context, e);
+      setState(() {
+        _saving = false;
+        _saveError = e is ApiException ? e.message : '$e';
+      });
     }
   }
 
@@ -480,7 +488,6 @@ class _CampaignFormState extends ConsumerState<CampaignForm> {
               ),
               TextFormField(
                 controller: _code,
-                enabled: !_editing,
                 maxLength: 32,
                 textCapitalization: TextCapitalization.characters,
                 inputFormatters: [
@@ -493,12 +500,17 @@ class _CampaignFormState extends ConsumerState<CampaignForm> {
                 decoration: InputDecoration(
                   labelText: context.tr('Promo code'),
                   helperText: _editing
-                      ? context.tr('The code cannot be changed.')
+                      ? context.tr(
+                          'A new code replaces the old one. The QR keeps working.',
+                        )
                       : context.tr('Leave empty to generate one.'),
+                  helperMaxLines: 2,
                 ),
                 validator: (v) {
                   final t = (v ?? '').trim();
-                  if (_editing || t.isEmpty) return null;
+                  // An existing code can be changed but not removed.
+                  if (!_editing && t.isEmpty) return null;
+                  if (_editing && t == widget.campaign!.code) return null;
                   return t.length < 4
                       ? context.tr('Use 4 to 32 letters or digits.')
                       : null;
@@ -517,14 +529,15 @@ class _CampaignFormState extends ConsumerState<CampaignForm> {
                   ),
                 ],
                 selected: {_type},
-                onSelectionChanged: _editing
-                    ? null
-                    : (s) => setState(() => _type = s.first),
+                onSelectionChanged: (s) => setState(() {
+                  _type = s.first;
+                  // A percentage must not silently become an amount.
+                  _value.clear();
+                }),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _value,
-                enabled: !_editing,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
                   labelText: context.tr(
@@ -606,6 +619,19 @@ class _CampaignFormState extends ConsumerState<CampaignForm> {
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                     context.tr(_dateError!),
+                    style: const TextStyle(color: Brand.danger),
+                  ),
+                ),
+              if (_editing && widget.campaign!.redemptionCount > 0)
+                Text(
+                  context.tr('Orders already placed keep their discount.'),
+                  style: const TextStyle(color: Brand.muted, fontSize: 13),
+                ),
+              if (_saveError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    context.tr(_saveError!),
                     style: const TextStyle(color: Brand.danger),
                   ),
                 ),

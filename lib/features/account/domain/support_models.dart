@@ -77,6 +77,9 @@ class SupportCase {
     required this.status,
     required this.createdAt,
     required this.updatedAt,
+    this.requesterName,
+    this.requesterEmail,
+    this.eventTitle,
     this.eventId,
     this.orderId,
     this.ticketId,
@@ -92,6 +95,9 @@ class SupportCase {
     category: SupportCategory.parse(json['category'] as String?),
     subject: json['subject'] as String? ?? '',
     status: SupportStatus.parse(json['status'] as String?),
+    requesterName: json['requester_name'] as String?,
+    requesterEmail: json['requester_email'] as String?,
+    eventTitle: json['event_title'] as String?,
     eventId: json['event_id'] as String?,
     orderId: json['order_id'] as String?,
     ticketId: json['ticket_id'] as String?,
@@ -111,6 +117,9 @@ class SupportCase {
   final SupportCategory category;
   final String subject;
   final SupportStatus status;
+  final String? requesterName;
+  final String? requesterEmail;
+  final String? eventTitle;
   final String? eventId;
   final String? orderId;
   final String? ticketId;
@@ -121,6 +130,12 @@ class SupportCase {
   final List<SupportMessage> messages;
 
   bool get isResolved => status == SupportStatus.resolved;
+
+  /// "Name · email" of the person who opened the case, when known.
+  String? get requesterLine {
+    final parts = [?requesterName, ?requesterEmail];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
 
   SupportCase copyWith({
     SupportStatus? status,
@@ -133,6 +148,9 @@ class SupportCase {
     category: category,
     subject: subject,
     status: status ?? this.status,
+    requesterName: requesterName,
+    requesterEmail: requesterEmail,
+    eventTitle: eventTitle,
     eventId: eventId,
     orderId: orderId,
     ticketId: ticketId,

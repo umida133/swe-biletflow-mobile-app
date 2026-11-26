@@ -4,13 +4,15 @@ import 'package:go_router/go_router.dart';
 
 import 'package:biletflow/core/design/app_theme.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
-import 'package:biletflow/core/network/api_exception.dart';
 import 'package:biletflow/core/router/app_routes.dart';
 import 'package:biletflow/features/organizer/data/organizer_events_repository.dart';
 import 'package:biletflow/features/organizer/domain/event_validation.dart';
 import 'package:biletflow/features/organizer/domain/organizer_models.dart';
+import 'package:biletflow/features/organizer/domain/venue_models.dart';
+import 'package:biletflow/features/organizer/presentation/cover_image_section.dart';
 import 'package:biletflow/features/organizer/presentation/organizer_labels.dart';
 import 'package:biletflow/features/organizer/presentation/organizer_providers.dart';
+import 'package:biletflow/features/organizer/presentation/venue_picker.dart';
 import 'package:biletflow/features/organizer/presentation/zone_time.dart';
 import 'package:biletflow/shared/widgets/ui_kit.dart';
 
@@ -38,9 +40,6 @@ class EventFormScreen extends ConsumerWidget {
     );
   }
 }
-
-const _venueNote =
-    'Assigned seating needs a venue layout, set up by the platform team.';
 
 class _FormScaffold extends StatelessWidget {
   const _FormScaffold({required this.title, required this.child});
@@ -76,6 +75,10 @@ class _EventFormState extends ConsumerState<_EventForm> {
   late final _capacity = TextEditingController(
     text: widget.event == null ? '' : '${widget.event!.capacity}',
   );
+  late final _refundPolicy = TextEditingController(
+    text: widget.event?.refundPolicy,
+  );
+  late String? _venueId = widget.event?.venueId;
   late String? _category = widget.event?.category?.toLowerCase();
   late String _timezone = widget.event?.timezone ?? defaultTimeZone;
   late String _visibility = widget.event?.visibility ?? 'public';
@@ -100,10 +103,24 @@ class _EventFormState extends ConsumerState<_EventForm> {
     _venue.dispose();
     _address.dispose();
     _capacity.dispose();
+    _refundPolicy.dispose();
     super.dispose();
   }
 
   String? _err(String field) => _errors[field];
+
+  /// Selects a hall and fills in the fields that are still empty from it.
+  void _selectVenue(VenueSummary venue) {
+    setState(() {
+      _venueId = venue.id;
+      _errors = {..._errors}..remove('venue');
+      if (_venue.text.trim().isEmpty) _venue.text = venue.name;
+      if (_address.text.trim().isEmpty) _address.text = venue.fullAddress;
+      if (_capacity.text.trim().isEmpty && venue.seatsTotal > 0) {
+        _capacity.text = '${venue.seatsTotal}';
+      }
+    });
+  }
 
   Future<void> _save() async {
     final values = EventFormValues(
@@ -118,6 +135,9 @@ class _EventFormState extends ConsumerState<_EventForm> {
       capacity: _capacity.text,
       registrationOpensAt: _opens,
       registrationClosesAt: _closes,
+      seatingMode: _seating,
+      venueId: _venueId,
+      refundPolicy: _refundPolicy.text,
     );
     final errors = validateEventForm(
       values,
@@ -142,6 +162,13 @@ class _EventFormState extends ConsumerState<_EventForm> {
       visibility: _visibility,
       capacity: int.parse(_capacity.text.trim()),
       seatingMode: _seating,
+      // Leaving assigned seating also releases the hall.
+      venueId: _seating == 'assigned'
+          ? _venueId
+          : (widget.event?.isAssigned ?? false)
+          ? null
+          : widget.event?.venueId,
+      refundPolicy: blankToNull(_refundPolicy.text),
       registrationOpensAt: _opens == null
           ? null
           : wallToInstant(_opens!, _timezone),
@@ -164,12 +191,7 @@ class _EventFormState extends ConsumerState<_EventForm> {
         context.pushReplacement(AppRoutes.organizerEvent(saved.id));
       }
     } on Object catch (error) {
-      if (!mounted) return;
-      if (error is ApiException && error.code == 'venue_required') {
-        showMessage(context, _venueNote);
-      } else {
-        showError(context, error);
-      }
+      if (mounted) showError(context, error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -197,6 +219,19 @@ class _EventFormState extends ConsumerState<_EventForm> {
                   'This event is published. Some changes may be rejected once tickets are sold.',
                 ),
               ),
+            ),
+          ),
+        if (event != null) ...[
+          SectionTitle(context.tr('Cover image')),
+          CoverImageSection(event: event),
+        ] else
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              context.tr(
+                'You can add a cover image on the event overview once the draft is created.',
+              ),
+              style: const TextStyle(color: Brand.muted, fontSize: 13),
             ),
           ),
         SectionTitle(context.tr('Event details')),
@@ -335,19 +370,33 @@ class _EventFormState extends ConsumerState<_EventForm> {
             ),
             ButtonSegment(
               value: 'assigned',
-              enabled: _seating == 'assigned',
               label: Text(context.tr('Assigned seats')),
             ),
           ],
           selected: {_seating},
           onSelectionChanged: (s) => setState(() => _seating = s.first),
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            context.tr(_venueNote),
-            style: const TextStyle(color: Brand.muted, fontSize: 13),
+        if (_seating == 'assigned') ...[
+          const SizedBox(height: 12),
+          VenueField(
+            venueId: _venueId,
+            capacity: _capacity,
+            errorText: _err('venue'),
+            onSelected: _selectVenue,
           ),
+        ],
+        SectionTitle(context.tr('Refund policy')),
+        TextField(
+          controller: _refundPolicy,
+          minLines: 3,
+          maxLines: 8,
+          maxLength: 2000,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: _dec(
+            'Refund policy (optional)',
+            'refundPolicy',
+            helper: 'Tell buyers when and how they can get their money back.',
+          ).copyWith(helperMaxLines: 2),
         ),
         const SizedBox(height: 28),
         GradientButton(

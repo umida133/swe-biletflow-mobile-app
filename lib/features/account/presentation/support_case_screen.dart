@@ -157,6 +157,12 @@ class _SupportCaseScreenState extends ConsumerState<SupportCaseScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(c.subject, style: Theme.of(context).textTheme.titleLarge),
+              if (c.eventTitle != null) Text(c.eventTitle!),
+              if (myId != c.openedByUserId && c.requesterLine != null)
+                Text(
+                  '${context.tr('Requester')}: ${c.requesterLine}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               const SizedBox(height: 8),
               Row(
                 children: [

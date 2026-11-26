@@ -434,6 +434,11 @@ class _ChecklistSection extends ConsumerWidget {
       AsyncBody<ActivationChecklist>(
         value: ref.watch(organizerChecklistProvider),
         onRetry: () => ref.invalidate(organizerChecklistProvider),
-        builder: (context, c) => ActivationChecklistCard(checklist: c),
+        builder: (context, c) => ActivationChecklistCard(
+          checklist: c,
+          onTermsChanged: () => ref
+            ..invalidate(organizerChecklistProvider)
+            ..invalidate(eventActivationProvider),
+        ),
       );
 }

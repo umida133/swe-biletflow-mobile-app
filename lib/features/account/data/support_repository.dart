@@ -12,6 +12,7 @@ class SupportRepository {
 
   Future<Paged<SupportCase>> list({
     SupportStatus? status,
+    String? eventId,
     int limit = 20,
     int offset = 0,
   }) => _dio.getPage(
@@ -21,6 +22,7 @@ class SupportRepository {
       'limit': limit,
       'offset': offset,
       'case_status': status?.api,
+      'event_id': eventId,
     }),
   );
 

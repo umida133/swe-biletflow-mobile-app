@@ -14,8 +14,9 @@ import 'package:biletflow/features/attendee/domain/checkout_draft.dart';
 import 'package:biletflow/features/attendee/domain/order_models.dart';
 import 'package:biletflow/features/attendee/presentation/attendee_refresh.dart';
 import 'package:biletflow/features/attendee/presentation/public_event_screen.dart'
-    show promoErrorText;
+    show eventDetailProvider, promoErrorText;
 import 'package:biletflow/features/attendee/presentation/widgets/countdown_chip.dart';
+import 'package:biletflow/features/attendee/presentation/widgets/refund_policy.dart';
 import 'package:biletflow/features/auth/presentation/auth_controller.dart';
 import 'package:biletflow/shared/widgets/ui_kit.dart';
 
@@ -402,6 +403,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     );
   }
 
+  /// Read from the event (cached while its page is underneath), so a resumed
+  /// order shows it too. Nothing is shown while it loads or if it fails.
+  Widget _refundPolicy() {
+    final policy = ref
+        .watch(eventDetailProvider(widget.eventId))
+        .value
+        ?.refundPolicy
+        ?.trim();
+    return policy == null || policy.isEmpty
+        ? const SizedBox.shrink()
+        : RefundPolicy(policy);
+  }
+
   Widget _closed(String title, String body) => EmptyView(
     icon: Icons.timer_off_outlined,
     title: context.tr(title),
@@ -565,6 +579,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           if (_error != null) _errorBanner(context, _error!),
           if (_promoRejected != null) _promoBanner(context, _promoRejected!),
           _summary(context),
+          _refundPolicy(),
           SectionTitle(context.tr('Attendees')),
           Text(
             context.tr('Each ticket admits one person and shows their name.'),
@@ -671,6 +686,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             'the timer runs out.',
           ),
         _summary(context, order: order),
+        _refundPolicy(),
         SectionTitle(context.tr('Payment')),
         Container(
           padding: const EdgeInsets.all(12),

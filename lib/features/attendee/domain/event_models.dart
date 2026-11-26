@@ -17,6 +17,7 @@ class EventSummary {
     required this.lifecycle,
     required this.minPriceMinor,
     required this.currency,
+    this.coverImageUrl,
   });
 
   factory EventSummary.fromJson(Map<String, dynamic> json) => EventSummary(
@@ -31,6 +32,7 @@ class EventSummary {
     lifecycle: json['lifecycle'] as String? ?? 'upcoming',
     minPriceMinor: json['min_price_minor'] as int?,
     currency: json['currency'] as String? ?? 'KZT',
+    coverImageUrl: json['cover_image_url'] as String?,
   );
 
   final String id;
@@ -46,6 +48,7 @@ class EventSummary {
   /// Cheapest ticket in minor units; null when no tickets exist yet.
   final int? minPriceMinor;
   final String currency;
+  final String? coverImageUrl;
 
   bool get isCancelled => status == 'cancelled' || lifecycle == 'cancelled';
 }
@@ -90,6 +93,8 @@ class EventDetail {
     required this.registrationOpensAt,
     required this.registrationClosesAt,
     required this.calendarLinks,
+    this.coverImageUrl,
+    this.refundPolicy,
   });
 
   factory EventDetail.fromJson(Map<String, dynamic> json) => EventDetail(
@@ -116,6 +121,8 @@ class EventDetail {
     calendarLinks: CalendarLinks.fromJson(
       json['calendar_links'] as Map<String, dynamic>? ?? const {},
     ),
+    coverImageUrl: json['cover_image_url'] as String?,
+    refundPolicy: json['refund_policy'] as String?,
   );
 
   final String id;
@@ -137,6 +144,10 @@ class EventDetail {
   final DateTime? registrationOpensAt;
   final DateTime? registrationClosesAt;
   final CalendarLinks calendarLinks;
+  final String? coverImageUrl;
+
+  /// Free text from the organizer; null or blank when there is none.
+  final String? refundPolicy;
 
   bool get isAssignedSeating => seatingMode == 'assigned';
   bool get isCancelled => status == 'cancelled' || lifecycle == 'cancelled';

@@ -129,6 +129,10 @@ void main() {
   testWidgets('paid sales disables activation while requirements are unmet', (
     tester,
   ) async {
+    tester.view
+      ..physicalSize = const Size(800, 2400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final adapter = FakeHttpAdapter((o) {
       if (o.path == '/events/e1') return FakeHttpAdapter.json(event);
       return FakeHttpAdapter.json({
@@ -150,7 +154,7 @@ void main() {
       find.text('Complete all requirements to activate.', skipOffstage: false),
       findsOneWidget,
     );
-    expect(find.text('Missing', skipOffstage: false), findsNWidgets(2));
+    expect(find.text('Missing', skipOffstage: false), findsNWidgets(3));
     expect(
       find.textContaining('simulated', skipOffstage: false),
       findsOneWidget,

@@ -23,47 +23,15 @@ class _AdminEventsScreenState extends ConsumerState<AdminEventsScreen> {
   bool? _suspended;
   String? _busyId;
 
-  Future<void> _toggle(AdminEvent event) async {
-    final repo = ref.read(adminRepositoryProvider);
-    final Future<AdminEvent> action;
-    if (event.isSuspended) {
-      final ok = await confirmDialog(
-        context,
-        title: context
-            .tr('Reinstate sales for "{title}"?')
-            .replaceAll('{title}', event.title),
-        message: 'The event becomes visible and tickets can be sold again.',
-        confirmLabel: 'Reinstate',
-      );
-      if (!ok) return;
-      action = repo.unsuspendEvent(event.id);
-    } else {
-      final reason = await askReason(
-        context,
-        title: context
-            .tr('Suspend all sales for "{title}"?')
-            .replaceAll('{title}', event.title),
-        confirmLabel: context.tr('Suspend'),
-      );
-      if (reason == null) return;
-      action = repo.suspendEvent(event.id, reason);
-    }
-    setState(() => _busyId = event.id);
-    try {
-      final updated = await action;
-      if (!mounted) return;
-      setState(() => _busyId = null);
-      showMessage(
-        context,
-        updated.isSuspended ? 'Event suspended.' : 'Event reinstated.',
-      );
-      await _list.currentState?.reload();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _busyId = null);
-      showError(context, e);
-    }
-  }
+  Future<void> _toggle(AdminEvent event) => toggleEventSuspension(
+    context,
+    ref.read(adminRepositoryProvider),
+    eventId: event.id,
+    title: event.title,
+    suspended: event.isSuspended,
+    onBusy: (busy) => setState(() => _busyId = busy ? event.id : null),
+    onDone: () async => _list.currentState?.reload(),
+  );
 
   @override
   Widget build(BuildContext context) {

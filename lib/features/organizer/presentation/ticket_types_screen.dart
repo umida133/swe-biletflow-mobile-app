@@ -51,7 +51,7 @@ class TicketTypesScreen extends ConsumerWidget {
               if (event != null && event.isAssigned)
                 const _Notice(
                   icon: Icons.event_seat_outlined,
-                  text: 'This event uses assigned seating. The seat map comes from the venue data and cannot be edited here.',
+                  text: 'This event uses assigned seating. Buyers pick their seat from the venue layout, which cannot be edited here. Price categories are informational: any ticket type can be used for any seat.',
                 ),
               if (list.any((t) => t.isPaid && !t.sellable))
                 const _Notice(

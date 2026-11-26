@@ -131,6 +131,13 @@ class _OrderCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
+          if (order.buyerEmail != null && order.buyerEmail != buyer)
+            Text(
+              order.buyerEmail!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Brand.muted),
+            ),
           Text(
             '${order.number} · $tickets ${context.tr(tickets == 1 ? 'ticket' : 'tickets')}',
             style: const TextStyle(color: Brand.muted),
@@ -249,6 +256,10 @@ class _OrderSheetState extends ConsumerState<_OrderSheet> {
               ],
             ),
             const SizedBox(height: 8),
+            if (order.buyerName != null)
+              InfoRow(context.tr('Buyer'), order.buyerName!),
+            if (order.buyerEmail != null)
+              InfoRow(context.tr('Buyer email'), order.buyerEmail!),
             InfoRow(
               context.tr('Created'),
               formatDateTime(order.createdAt, widget.timezone),

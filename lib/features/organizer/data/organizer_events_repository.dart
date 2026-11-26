@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +8,7 @@ import 'package:biletflow/core/network/api_call.dart';
 import 'package:biletflow/core/network/api_client.dart';
 import 'package:biletflow/core/network/api_exception.dart';
 import 'package:biletflow/features/organizer/domain/analytics_query.dart';
+import 'package:biletflow/features/organizer/domain/cover_image.dart';
 import 'package:biletflow/features/organizer/domain/organizer_models.dart';
 
 /// Server-side filter for the organizer event list.
@@ -45,8 +48,10 @@ class OrganizerEventsRepository {
     }
   }
 
+  /// [query] is matched by the server against the title and the venue name.
   Future<Paged<OrganizerEventSummary>> myEvents({
     EventFilter filter = const EventFilter(),
+    String? query,
     int limit = 20,
     int offset = 0,
   }) => _dio.getPage(
@@ -55,6 +60,7 @@ class OrganizerEventsRepository {
     query: withoutNulls({
       'event_status': filter.status,
       'lifecycle': filter.lifecycle,
+      'q': (query == null || query.trim().isEmpty) ? null : query.trim(),
       'limit': limit,
       'offset': offset,
     }),
@@ -85,6 +91,8 @@ class OrganizerEventsRepository {
     'visibility': d.visibility,
     'capacity': d.capacity,
     'seating_mode': d.seatingMode,
+    'venue_id': d.venueId,
+    'refund_policy': d.refundPolicy,
     'registration_opens_at': d.registrationOpensAt == null
         ? null
         : isoUtc(d.registrationOpensAt!),
@@ -102,6 +110,31 @@ class OrganizerEventsRepository {
       OrganizerEvent.fromJson(
         await _dio.patchMap('/events/$id', body: _body(draft)),
       );
+
+  Future<OrganizerEvent> uploadCover(
+    String id,
+    Uint8List bytes,
+    CoverFormat format,
+  ) async {
+    // A sent multipart body cannot be replayed after a token refresh, so let
+    // an ordinary request renew an expired token first.
+    await get(id);
+    final form = FormData.fromMap({
+      'file': MultipartFile.fromBytes(
+        bytes,
+        filename: 'cover.${format.extension}',
+        contentType: DioMediaType('image', format.subtype),
+      ),
+    });
+    return OrganizerEvent.fromJson(
+      await _dio.postMap('/events/$id/cover', body: form),
+    );
+  }
+
+  Future<OrganizerEvent> removeCover(String id) => guardApi(() async {
+    final r = await _dio.delete<Map<String, dynamic>>('/events/$id/cover');
+    return OrganizerEvent.fromJson(r.data!);
+  });
 
   Future<OrganizerEvent> publish(String id) async =>
       OrganizerEvent.fromJson(await _dio.postMap('/events/$id/publish'));

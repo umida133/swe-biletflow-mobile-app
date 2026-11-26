@@ -24,6 +24,12 @@ DateTime wallToInstant(DateTime wall, String timezone) =>
 DateTime instantToWall(DateTime instant, String timezone) =>
     inZone(instant, timezone);
 
+/// Shows wall-clock fields as they are, without any zone conversion.
+String formatWall(DateTime wall) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(wall.day)}.${two(wall.month)}.${wall.year} · ${two(wall.hour)}:${two(wall.minute)}';
+}
+
 /// A tappable field that picks a date then a time; the value is wall-clock.
 class DateTimeField extends StatelessWidget {
   const DateTimeField({
@@ -82,9 +88,7 @@ class DateTimeField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = value;
-    final text = v == null
-        ? context.tr('Not set')
-        : '${formatDate(v, 'UTC')} · ${formatTime(v, 'UTC')}';
+    final text = v == null ? context.tr('Not set') : formatWall(v);
     return InkWell(
       borderRadius: BorderRadius.circular(Brand.radiusSm),
       onTap: () => _pick(context),

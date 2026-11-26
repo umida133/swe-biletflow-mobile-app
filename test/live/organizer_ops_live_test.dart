@@ -33,7 +33,11 @@ void main() {
     );
     dio.options.headers['Authorization'] =
         'Bearer ${login.data!['access_token']}';
-    final events = await dio.get<Map<String, dynamic>>('/organizers/me/events');
+    // Searched, so that events made by other tests cannot push it off page 1.
+    final events = await dio.get<Map<String, dynamic>>(
+      '/organizers/me/events',
+      queryParameters: {'q': 'Almaty Jazz Night'},
+    );
     eventId =
         (events.data!['items'] as List<dynamic>)
                 .cast<Map<String, dynamic>>()
@@ -49,11 +53,34 @@ void main() {
     expect(await repo.ticketTypes(eventId), isNotEmpty);
     final orders = await repo.orders(eventId, status: 'paid');
     expect(orders.total, greaterThanOrEqualTo(0));
+    for (final order in orders.items) {
+      expect(order.buyerName, isNotEmpty);
+      expect(order.buyerEmail, contains('@'));
+    }
     final attendees = await repo.attendees(eventId, query: 'a');
     expect(attendees.total, greaterThanOrEqualTo(0));
     final csv = await repo.attendeesCsv(eventId);
     expect(csv, startsWith('attendee_name'));
     expect((await repo.timeline(eventId)).limit, greaterThan(0));
+  });
+
+  test('accepts the current paid-event terms (idempotent)', () async {
+    final before = await repo.checklist();
+    expect(before.termsVersion, isNotEmpty);
+    final accepted = await repo.acceptPaidTerms(before.termsVersion);
+    expect(accepted.termsAccepted, isTrue);
+    final again = await repo.acceptPaidTerms(before.termsVersion);
+    expect(again.termsAccepted, isTrue);
+    await expectLater(
+      repo.acceptPaidTerms('1900-01'),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.code,
+          'code',
+          'terms_version_outdated',
+        ),
+      ),
+    );
   });
 
   test('reads staff, campaigns with QR, activation', () async {
@@ -103,6 +130,32 @@ void main() {
       ),
     );
     expect(updated.name, 'Live renamed');
+    final repriced = await repo.updateCampaign(
+      created.id,
+      CampaignDraft(
+        name: 'Live renamed',
+        discountType: 'fixed',
+        discountValue: 50000,
+        code: '${code}X',
+      ),
+    );
+    expect(repriced.code, '${code}X');
+    expect(repriced.discountType, 'fixed');
+    expect(repriced.discountValue, 50000);
+    await expectLater(
+      repo.updateCampaign(
+        created.id,
+        const CampaignDraft(
+          name: 'Live renamed',
+          discountType: 'fixed',
+          discountValue: 50000,
+          code: 'DEMO10',
+        ),
+      ),
+      throwsA(
+        isA<ApiException>().having((e) => e.code, 'code', 'promo_code_taken'),
+      ),
+    );
     await repo.setCampaignEnabled(created.id, enabled: false);
 
     await expectLater(

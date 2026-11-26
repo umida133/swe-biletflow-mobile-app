@@ -72,7 +72,10 @@ class AdminPaymentsScreen extends ConsumerStatefulWidget {
 }
 
 class _AdminPaymentsScreenState extends ConsumerState<AdminPaymentsScreen> {
+  String _q = '';
   String? _purpose;
+  String? _status;
+  AdminPeriod? _period;
 
   @override
   Widget build(BuildContext context) {
@@ -80,10 +83,16 @@ class _AdminPaymentsScreenState extends ConsumerState<AdminPaymentsScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('Payments'))),
       body: AdminPagedList<AdminPayment>(
-        queryKey: _purpose ?? '',
-        fetch: (limit, offset) =>
-            repo.payments(purpose: _purpose, limit: limit, offset: offset),
-        emptyTitle: 'No payments yet.',
+        queryKey: (_q, _purpose, _status, _period),
+        fetch: (limit, offset) => repo.payments(
+          q: _q,
+          purpose: _purpose,
+          status: _status,
+          period: _period,
+          limit: limit,
+          offset: offset,
+        ),
+        emptyTitle: 'No payments match these filters.',
         header: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -103,6 +112,12 @@ class _AdminPaymentsScreenState extends ConsumerState<AdminPaymentsScreen> {
               ),
             ),
             const SizedBox(height: 4),
+            AdminSearchField(
+              hint: 'Payer, event, reference, payment or order ID',
+              initial: _q,
+              onSubmitted: (v) => setState(() => _q = v),
+            ),
+            const SizedBox(height: 12),
             AdminFilterChips<String>(
               options: const [
                 ('All types', null),
@@ -111,6 +126,22 @@ class _AdminPaymentsScreenState extends ConsumerState<AdminPaymentsScreen> {
               ],
               selected: _purpose,
               onChanged: (v) => setState(() => _purpose = v),
+            ),
+            const SizedBox(height: 8),
+            AdminFilterChips<String>(
+              options: const [
+                ('All statuses', null),
+                ('Succeeded', 'succeeded'),
+                ('Failed', 'failed'),
+                ('Initiated', 'initiated'),
+              ],
+              selected: _status,
+              onChanged: (v) => setState(() => _status = v),
+            ),
+            const SizedBox(height: 8),
+            AdminDateFilter(
+              period: _period,
+              onChanged: (v) => setState(() => _period = v),
             ),
           ],
         ),

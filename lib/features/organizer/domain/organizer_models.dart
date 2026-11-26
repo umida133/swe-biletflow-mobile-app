@@ -18,6 +18,9 @@ class OrganizerEventSummary {
     required this.visibility,
     required this.minPriceMinor,
     required this.currency,
+    this.coverImageUrl,
+    this.capacity = 0,
+    this.sold = 0,
   });
 
   factory OrganizerEventSummary.fromJson(Map<String, dynamic> json) =>
@@ -34,6 +37,9 @@ class OrganizerEventSummary {
         visibility: json['visibility'] as String? ?? 'public',
         minPriceMinor: json['min_price_minor'] as int?,
         currency: json['currency'] as String? ?? 'KZT',
+        coverImageUrl: json['cover_image_url'] as String?,
+        capacity: json['capacity'] as int? ?? 0,
+        sold: json['sold'] as int? ?? 0,
       );
 
   final String id;
@@ -48,6 +54,9 @@ class OrganizerEventSummary {
   final String visibility;
   final int? minPriceMinor;
   final String currency;
+  final String? coverImageUrl;
+  final int capacity;
+  final int sold;
 }
 
 /// Full event (`EventRead`).
@@ -74,6 +83,9 @@ class OrganizerEvent {
     required this.cancelledAt,
     required this.isSuspended,
     required this.organizerName,
+    this.coverImageUrl,
+    this.refundPolicy,
+    this.venueId,
   });
 
   factory OrganizerEvent.fromJson(Map<String, dynamic> json) => OrganizerEvent(
@@ -100,6 +112,9 @@ class OrganizerEvent {
     organizerName:
         (json['organizer'] as Map<String, dynamic>?)?['display_name']
             as String?,
+    coverImageUrl: json['cover_image_url'] as String?,
+    refundPolicy: json['refund_policy'] as String?,
+    venueId: json['venue_id'] as String?,
   );
 
   final String id;
@@ -123,6 +138,11 @@ class OrganizerEvent {
   final DateTime? cancelledAt;
   final bool isSuspended;
   final String? organizerName;
+  final String? coverImageUrl;
+  final String? refundPolicy;
+
+  /// The hall of an assigned-seating event.
+  final String? venueId;
 
   bool get isDraft => status == 'draft';
   bool get isPublished => status == 'published';
@@ -146,6 +166,8 @@ class EventDraft {
     required this.seatingMode,
     this.registrationOpensAt,
     this.registrationClosesAt,
+    this.refundPolicy,
+    this.venueId,
   });
 
   final String title;
@@ -161,6 +183,8 @@ class EventDraft {
   final String seatingMode;
   final DateTime? registrationOpensAt;
   final DateTime? registrationClosesAt;
+  final String? refundPolicy;
+  final String? venueId;
 }
 
 class RevenueBlock {

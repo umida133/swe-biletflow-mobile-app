@@ -16,6 +16,8 @@ import 'package:biletflow/features/attendee/domain/event_models.dart';
 import 'package:biletflow/features/attendee/domain/seat_models.dart';
 import 'package:biletflow/features/attendee/presentation/widgets/calendar_buttons.dart';
 import 'package:biletflow/features/attendee/presentation/widgets/countdown_chip.dart';
+import 'package:biletflow/features/attendee/presentation/widgets/event_cover.dart';
+import 'package:biletflow/features/attendee/presentation/widgets/refund_policy.dart';
 import 'package:biletflow/features/attendee/presentation/widgets/seat_picker.dart';
 import 'package:biletflow/shared/widgets/ui_kit.dart';
 
@@ -418,6 +420,14 @@ class _PublicEventScreenState extends ConsumerState<PublicEventScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
+          if (event.coverImageUrl != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(Brand.radiusMd),
+                child: EventCover(event.coverImageUrl!),
+              ),
+            ),
           if (event.category != null)
             Text(
               context
@@ -464,6 +474,8 @@ class _PublicEventScreenState extends ConsumerState<PublicEventScreen> {
             SectionTitle(context.tr('About this event')),
             Text(event.description!, style: theme.textTheme.bodyLarge),
           ],
+          if (event.refundPolicy?.trim().isNotEmpty ?? false)
+            RefundPolicy(event.refundPolicy!.trim()),
           if (!event.calendarLinks.isEmpty && !event.isCancelled) ...[
             SectionTitle(context.tr('Add to calendar')),
             CalendarButtons(links: event.calendarLinks),

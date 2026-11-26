@@ -123,22 +123,27 @@ class OrganizerOpsRepository {
         ),
       );
 
-  /// The backend only lets name, dates, limit and ticket types change.
-  Future<Campaign> updateCampaign(String id, CampaignDraft draft) async =>
-      Campaign.fromJson(
-        await _dio.patchMap(
-          '/campaigns/$id',
-          body: {
-            'name': draft.name,
-            'starts_at': draft.startsAt == null
-                ? null
-                : isoUtc(draft.startsAt!),
-            'ends_at': draft.endsAt == null ? null : isoUtc(draft.endsAt!),
-            'max_redemptions': draft.maxRedemptions,
-            'ticket_type_ids': draft.ticketTypeIds,
-          },
-        ),
-      );
+  /// A new [CampaignDraft.code] replaces the old one; the Campaign QR keeps
+  /// working. Orders already placed keep the discount they got.
+  Future<Campaign> updateCampaign(
+    String id,
+    CampaignDraft draft,
+  ) async => Campaign.fromJson(
+    await _dio.patchMap(
+      '/campaigns/$id',
+      body: {
+        'name': draft.name,
+        'discount_type': draft.discountType,
+        'discount_value': draft.discountValue,
+        // The backend rejects a null code; leaving it out keeps it.
+        'code': ?draft.code,
+        'starts_at': draft.startsAt == null ? null : isoUtc(draft.startsAt!),
+        'ends_at': draft.endsAt == null ? null : isoUtc(draft.endsAt!),
+        'max_redemptions': draft.maxRedemptions,
+        'ticket_type_ids': draft.ticketTypeIds,
+      },
+    ),
+  );
 
   Future<Campaign> setCampaignEnabled(
     String id, {
@@ -194,6 +199,16 @@ class OrganizerOpsRepository {
   Future<ActivationChecklist> checklist() async => ActivationChecklist.fromJson(
     await _dio.getMap('/organizers/me/activation-checklist'),
   );
+
+  /// Records acceptance of the paid-event terms [version] shown to the
+  /// organizer (idempotent). Rejected if the terms changed meanwhile.
+  Future<ActivationChecklist> acceptPaidTerms(String version) async =>
+      ActivationChecklist.fromJson(
+        await _dio.postMap(
+          '/organizers/me/paid-terms/accept',
+          body: {'version': version.isEmpty ? null : version},
+        ),
+      );
 
   // ---- organizer profile ----
 

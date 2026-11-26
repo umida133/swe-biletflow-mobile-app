@@ -8,20 +8,62 @@ import 'package:biletflow/features/admin/domain/admin_models.dart';
 import 'package:biletflow/features/admin/presentation/admin_widgets.dart';
 import 'package:biletflow/shared/widgets/ui_kit.dart';
 
-/// All orders, newest first. The API only filters by event id, which the
-/// mobile UI does not expose.
-class AdminOrdersScreen extends ConsumerWidget {
+/// All orders, newest first, with search, status and date filters.
+class AdminOrdersScreen extends ConsumerStatefulWidget {
   const AdminOrdersScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AdminOrdersScreen> createState() => _AdminOrdersScreenState();
+}
+
+class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
+  String _q = '';
+  String? _status;
+  AdminPeriod? _period;
+
+  @override
+  Widget build(BuildContext context) {
     final repo = ref.watch(adminRepositoryProvider);
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('Orders'))),
       body: AdminPagedList<AdminOrder>(
-        queryKey: 'orders',
-        fetch: (limit, offset) => repo.orders(limit: limit, offset: offset),
-        emptyTitle: 'No orders yet.',
+        queryKey: (_q, _status, _period),
+        fetch: (limit, offset) => repo.orders(
+          q: _q,
+          status: _status,
+          period: _period,
+          limit: limit,
+          offset: offset,
+        ),
+        emptyTitle: 'No orders match these filters.',
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AdminSearchField(
+              hint: 'Buyer, event, promo code or order ID',
+              initial: _q,
+              onSubmitted: (v) => setState(() => _q = v),
+            ),
+            const SizedBox(height: 12),
+            AdminFilterChips<String>(
+              options: const [
+                ('All statuses', null),
+                ('Pending', 'pending'),
+                ('Paid', 'paid'),
+                ('Cancelled', 'cancelled'),
+                ('Refunded', 'refunded'),
+                ('Expired', 'expired'),
+              ],
+              selected: _status,
+              onChanged: (v) => setState(() => _status = v),
+            ),
+            const SizedBox(height: 8),
+            AdminDateFilter(
+              period: _period,
+              onChanged: (v) => setState(() => _period = v),
+            ),
+          ],
+        ),
         itemBuilder: (context, order) => InfoCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -41,6 +83,12 @@ class AdminOrdersScreen extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 6),
+              if (order.buyerName != null) Text(order.buyerName!),
+              if (order.buyerEmail != null)
+                Text(
+                  order.buyerEmail!,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               Text(
                 '${order.ticketCount} ${context.tr('tickets')}'
                 '${order.createdAt == null ? '' : ' · ${formatDateTime(order.createdAt!)}'}',

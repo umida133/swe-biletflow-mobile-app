@@ -118,6 +118,9 @@ final apiClientProvider = Provider<Dio>((ref) {
           if (outcome == _Refresh.renewed) {
             try {
               request.extra['retried'] = true;
+              // A sent multipart body (file upload) cannot be reused.
+              final data = request.data;
+              if (data is FormData) request.data = data.clone();
               request.headers['Authorization'] =
                   'Bearer ${await tokenStorage.readAccessToken()}';
               final retry = await dio.fetch<dynamic>(request);

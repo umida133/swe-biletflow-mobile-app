@@ -13,9 +13,12 @@ import 'package:biletflow/features/account/presentation/new_support_case_screen.
 import 'package:biletflow/features/account/presentation/notifications_screen.dart';
 import 'package:biletflow/features/account/presentation/support_case_screen.dart';
 import 'package:biletflow/features/account/presentation/support_list_screen.dart';
+import 'package:biletflow/features/admin/presentation/admin_disputes_screen.dart';
 import 'package:biletflow/features/admin/presentation/admin_events_screen.dart';
 import 'package:biletflow/features/admin/presentation/admin_orders_screen.dart';
 import 'package:biletflow/features/admin/presentation/admin_payments_screen.dart';
+import 'package:biletflow/features/admin/presentation/admin_promo_activity_screen.dart';
+import 'package:biletflow/features/admin/presentation/admin_reported_events_screen.dart';
 import 'package:biletflow/features/admin/presentation/admin_reports_screen.dart';
 import 'package:biletflow/features/admin/presentation/admin_settings_screen.dart';
 import 'package:biletflow/features/admin/presentation/admin_users_screen.dart';
@@ -243,6 +246,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           simple('admin/activations', (_) => const AdminActivationsScreen()),
           simple('admin/settings', (_) => const AdminSettingsScreen()),
           simple('admin/reports', (_) => const AdminReportsScreen()),
+          simple(
+            'admin/reported-events',
+            (_) => const AdminReportedEventsScreen(),
+          ),
+          simple('admin/disputes', (_) => const AdminDisputesScreen()),
+          simple(
+            'admin/promo-activity',
+            (_) => const AdminPromoActivityScreen(),
+          ),
         ],
       ),
       // Web-style links (emails, campaign QR codes) open the matching page

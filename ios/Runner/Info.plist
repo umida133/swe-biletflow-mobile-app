@@ -5,6 +5,9 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<!-- mobile_scanner: required to open the camera for ticket scanning. -->
+	<!-- image_picker: choosing an event cover image. -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>BiletFlow needs access to your photos to choose an event cover image.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>BiletFlow uses the camera to scan and verify event tickets.</string>
 	<!-- Plain http:// to a dev backend on the local network (LAN IP, .local);

@@ -12,6 +12,8 @@ tz.Location _location(String? timezone) {
     tzdata.initializeTimeZones();
     _tzReady = true;
   }
+  // The database does not list plain "UTC".
+  if (timezone == 'UTC' || timezone == 'Etc/UTC') return tz.UTC;
   try {
     return tz.getLocation(timezone ?? defaultEventZone);
   } on Object {

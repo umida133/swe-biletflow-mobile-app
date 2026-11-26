@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:biletflow/core/design/app_theme.dart';
@@ -49,6 +51,14 @@ Future<bool> reverseTicket(
     showError(context, e);
     return false;
   }
+}
+
+/// The start of the ticket's QR text, shown like on the ticket page. It is
+/// derived from the ticket code and event id only: the signature that makes a
+/// QR valid is never sent to door staff, so this cannot be used to check in.
+String _qrPreview(AdmissionTicket t) {
+  final body = base64Url.encode(utf8.encode('${t.displayCode}|${t.eventId}'));
+  return 'T1.${body.substring(0, 11)}…';
 }
 
 class EventAttendees extends ConsumerStatefulWidget {
@@ -193,7 +203,9 @@ class _EventAttendeesState extends ConsumerState<EventAttendees> {
                               ],
                             ),
                             const SizedBox(height: 12),
-                            SelectableText(t.displayCode),
+                            SelectableText(
+                              Env.useStubData ? t.displayCode : _qrPreview(t),
+                            ),
                             Text(
                               '${t.email}\n${t.type}',
                               style: const TextStyle(color: Brand.muted),

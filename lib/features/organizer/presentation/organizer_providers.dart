@@ -1,9 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'package:biletflow/features/organizer/data/organizer_events_repository.dart';
 import 'package:biletflow/features/organizer/data/ticket_types_repository.dart';
+import 'package:biletflow/features/organizer/data/venues_repository.dart';
 import 'package:biletflow/features/organizer/domain/analytics_query.dart';
 import 'package:biletflow/features/organizer/domain/organizer_models.dart';
+import 'package:biletflow/features/organizer/domain/venue_models.dart';
 
 final organizerSummaryProvider = FutureProvider.autoDispose<OrganizerSummary>(
   (ref) => ref.watch(organizerEventsRepositoryProvider).summary(),
@@ -30,3 +35,16 @@ final ticketTypesProvider = FutureProvider.autoDispose
     .family<List<OrganizerTicketType>, String>(
       (ref, id) => ref.watch(ticketTypesRepositoryProvider).list(id),
     );
+
+final venueProvider = FutureProvider.autoDispose.family<VenueDetail, String>(
+  (ref, id) => ref.watch(venuesRepositoryProvider).get(id),
+);
+
+/// Lets the user choose a picture; null when they back out. Bytes only, so it
+/// works on the web too.
+final coverPickerProvider = Provider<Future<Uint8List?> Function()>(
+  (ref) => () async {
+    final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+    return file == null ? null : await file.readAsBytes();
+  },
+);

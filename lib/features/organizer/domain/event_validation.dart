@@ -14,6 +14,9 @@ class EventFormValues {
     required this.capacity,
     this.registrationOpensAt,
     this.registrationClosesAt,
+    this.seatingMode = 'general_admission',
+    this.venueId,
+    this.refundPolicy = '',
   });
 
   final String title;
@@ -27,6 +30,9 @@ class EventFormValues {
   final String capacity;
   final DateTime? registrationOpensAt;
   final DateTime? registrationClosesAt;
+  final String seatingMode;
+  final String? venueId;
+  final String refundPolicy;
 }
 
 /// Field name -> English message, mirroring backend EventCreate rules plus the
@@ -81,6 +87,13 @@ Map<String, String> validateEventForm(
   } else if (closes != null && ends != null && closes.isAfter(ends)) {
     errors['registrationClosesAt'] =
         'Registration must close before the event ends.';
+  }
+
+  if (v.seatingMode == 'assigned' && v.venueId == null) {
+    errors['venue'] = 'Choose a venue hall for assigned seating.';
+  }
+  if (v.refundPolicy.trim().length > 2000) {
+    errors['refundPolicy'] = 'Refund policy must be 2000 characters or fewer.';
   }
 
   final capacity = int.tryParse(v.capacity.trim());

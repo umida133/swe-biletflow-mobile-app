@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:biletflow/core/design/app_theme.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
 import 'package:biletflow/features/admin/data/admin_repository.dart';
+import 'package:biletflow/features/admin/domain/admin_models.dart';
 import 'package:biletflow/features/admin/domain/csv.dart';
 import 'package:biletflow/features/admin/presentation/admin_widgets.dart';
 import 'package:biletflow/shared/widgets/ui_kit.dart';
@@ -22,6 +23,7 @@ class AdminReportsScreen extends ConsumerStatefulWidget {
 
 class _AdminReportsScreenState extends ConsumerState<AdminReportsScreen> {
   String _report = adminReportNames.first;
+  AdminPeriod? _period;
   String? _csv;
   Object? _error;
   bool _loading = false;
@@ -41,7 +43,9 @@ class _AdminReportsScreenState extends ConsumerState<AdminReportsScreen> {
       _csv = null;
     });
     try {
-      final csv = await ref.read(adminRepositoryProvider).reportCsv(_report);
+      final csv = await ref
+          .read(adminRepositoryProvider)
+          .reportCsv(_report, period: _period);
       if (!mounted || generation != _generation) return;
       setState(() {
         _csv = csv;
@@ -80,6 +84,22 @@ class _AdminReportsScreenState extends ConsumerState<AdminReportsScreen> {
                 setState(() => _report = v);
                 _load();
               },
+            ),
+            const SizedBox(height: 8),
+            AdminDateFilter(
+              period: _period,
+              onChanged: (v) {
+                setState(() => _period = v);
+                _load();
+              },
+            ),
+            Text(
+              context.tr(
+                _report == 'events'
+                    ? 'Dates filter when the event starts.'
+                    : 'Dates filter when the record was created.',
+              ),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
             if (_loading)

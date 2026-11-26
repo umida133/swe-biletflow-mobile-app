@@ -4,6 +4,8 @@ import 'package:biletflow/core/design/app_theme.dart';
 import 'package:biletflow/core/format/formatters.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
 import 'package:biletflow/core/network/api_call.dart';
+import 'package:biletflow/features/admin/data/admin_repository.dart';
+import 'package:biletflow/features/admin/domain/admin_models.dart';
 import 'package:biletflow/shared/widgets/ui_kit.dart';
 
 /// Capitalised label for a backend enum value: `platform_admin` -> `Platform admin`.
@@ -187,6 +189,113 @@ class _ReasonDialogState extends State<_ReasonDialog> {
       ),
     ],
   );
+}
+
+/// Date-range filter: a button opening the range picker, and a clear action.
+class AdminDateFilter extends StatelessWidget {
+  const AdminDateFilter({
+    required this.period,
+    required this.onChanged,
+    super.key,
+  });
+
+  final AdminPeriod? period;
+  final ValueChanged<AdminPeriod?> onChanged;
+
+  Future<void> _pick(BuildContext context) async {
+    final current = period;
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(DateTime.now().year + 5, 12, 31),
+      initialDateRange: current == null
+          ? null
+          : DateTimeRange(start: current.from, end: current.to),
+    );
+    if (range == null || !context.mounted) return;
+    onChanged((from: range.start, to: range.end));
+  }
+
+  static String _day(DateTime d) =>
+      '${'${d.day}'.padLeft(2, '0')}.${'${d.month}'.padLeft(2, '0')}.${d.year}';
+
+  @override
+  Widget build(BuildContext context) {
+    final current = period;
+    return Wrap(
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        OutlinedButton.icon(
+          onPressed: () => _pick(context),
+          icon: const Icon(Icons.date_range, size: 18),
+          label: Text(
+            current == null
+                ? context.tr('Any date')
+                : '${_day(current.from)} – ${_day(current.to)}',
+          ),
+        ),
+        if (current != null)
+          IconButton(
+            tooltip: context.tr('Clear dates'),
+            icon: const Icon(Icons.close),
+            onPressed: () => onChanged(null),
+          ),
+      ],
+    );
+  }
+}
+
+/// Suspends an event (asking for the reason) or lifts the suspension (after a
+/// confirmation). [onBusy] brackets the request; [onDone] runs after success.
+Future<void> toggleEventSuspension(
+  BuildContext context,
+  AdminRepository repo, {
+  required String eventId,
+  required String title,
+  required bool suspended,
+  required ValueChanged<bool> onBusy,
+  required Future<void> Function() onDone,
+}) async {
+  String? reason;
+  if (suspended) {
+    final ok = await confirmDialog(
+      context,
+      title: context
+          .tr('Reinstate sales for "{title}"?')
+          .replaceAll('{title}', title),
+      message: 'The event becomes visible and tickets can be sold again.',
+      confirmLabel: 'Reinstate',
+    );
+    if (!ok) return;
+  } else {
+    reason = await askReason(
+      context,
+      title: context
+          .tr('Suspend all sales for "{title}"?')
+          .replaceAll('{title}', title),
+      confirmLabel: context.tr('Suspend'),
+    );
+    if (reason == null) return;
+  }
+  if (!context.mounted) return;
+  onBusy(true);
+  try {
+    final updated = reason == null
+        ? await repo.unsuspendEvent(eventId)
+        : await repo.suspendEvent(eventId, reason);
+    if (!context.mounted) return;
+    onBusy(false);
+    showMessage(
+      context,
+      updated.isSuspended ? 'Event suspended.' : 'Event reinstated.',
+    );
+    await onDone();
+  } catch (e) {
+    if (!context.mounted) return;
+    onBusy(false);
+    showError(context, e);
+  }
 }
 
 /// Paged list with pull-to-refresh, "Load more", loading/empty/error states.

@@ -28,7 +28,12 @@ class Seat {
   /// `available`, `held`, `mine` or `sold`.
   final String status;
 
-  bool get isFree => status == 'available' || status == 'mine';
+  /// Only these can be held: the API refuses to hold even the user's own
+  /// (`mine`) seats a second time.
+  bool get isFree => status == 'available';
+
+  /// Seats without a category count as standard, as in the venue totals.
+  String get category => priceCategory ?? 'standard';
 }
 
 @immutable
@@ -81,6 +86,13 @@ class SeatMap {
 
   final String venueName;
   final List<SeatSection> sections;
+
+  /// The price categories on the map, in a stable order.
+  List<String> get categories => {
+    for (final section in sections)
+      for (final row in section.rows)
+        for (final seat in row.seats) seat.category,
+  }.toList()..sort();
 }
 
 /// A seat chosen on the map, with the labels needed to show it.

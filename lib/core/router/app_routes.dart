@@ -64,4 +64,7 @@ final class AppRoutes {
   static const String adminActivations = '/home/admin/activations';
   static const String adminSettings = '/home/admin/settings';
   static const String adminReports = '/home/admin/reports';
+  static const String adminReportedEvents = '/home/admin/reported-events';
+  static const String adminDisputes = '/home/admin/disputes';
+  static const String adminPromoActivity = '/home/admin/promo-activity';
 }

@@ -9,11 +9,15 @@ import 'package:biletflow/features/attendee/data/catalog_repository.dart';
 import 'package:biletflow/features/attendee/data/orders_repository.dart';
 import 'package:biletflow/features/attendee/data/tickets_repository.dart';
 import 'package:biletflow/features/attendee/domain/checkout_draft.dart';
+import 'package:biletflow/features/attendee/domain/event_models.dart';
+import 'package:biletflow/features/attendee/domain/seat_models.dart';
 import 'package:biletflow/features/attendee/presentation/checkout_screen.dart';
 import 'package:biletflow/features/attendee/presentation/discover_screen.dart';
 import 'package:biletflow/features/attendee/presentation/order_detail_screen.dart';
 import 'package:biletflow/features/attendee/presentation/public_event_screen.dart';
 import 'package:biletflow/features/attendee/presentation/ticket_detail_screen.dart';
+import 'package:biletflow/features/attendee/presentation/widgets/event_cover.dart';
+import 'package:biletflow/features/attendee/presentation/widgets/seat_picker.dart';
 
 import '../../core/network/fake_http_adapter.dart';
 import '../../test_env.dart';
@@ -265,6 +269,8 @@ void main() {
           ordersRepositoryProvider.overrideWithValue(
             OrdersRepository(fakeDio(a)),
           ),
+          eventDetailProvider('e1')
+              .overrideWith((ref) => EventDetail.fromJson(eventJson)),
         ],
       ),
     );
@@ -273,6 +279,177 @@ void main() {
     await tester.tap(find.text('Reserve tickets'));
     await tester.pumpAndSettle();
     expect(find.text('value is not a valid email address'), findsOneWidget);
+  });
+
+  testWidgets('Discover cards show the cover, with a fallback', (tester) async {
+    final a = api({
+      '/events': {
+        'items': [
+          {
+            'id': 'e1',
+            'title': 'With cover',
+            'starts_at': '2026-12-09T13:00:00Z',
+            'cover_image_url': 'http://localhost/files/covers/x.jpg',
+          },
+          {
+            'id': 'e2',
+            'title': 'Without cover',
+            'starts_at': '2026-12-09T13:00:00Z',
+            'cover_image_url': null,
+          },
+        ],
+        'total': 2,
+        'limit': 20,
+        'offset': 0,
+      },
+    });
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      host(const DiscoverScreen(), [
+        catalogRepositoryProvider.overrideWithValue(
+          CatalogRepository(fakeDio(a)),
+        ),
+      ]),
+    );
+    for (var i = 0; i < 20 && find.byType(EventCover).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    final cover = find.byType(EventCover);
+    expect(cover, findsOneWidget);
+    final before = tester.getSize(cover);
+    expect(before.height, closeTo(before.width * 9 / 16, 0.5));
+    // Widget tests answer every image request with HTTP 400.
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.image_not_supported_outlined), findsOneWidget);
+    expect(tester.getSize(cover), before);
+  });
+
+  for (final (policy, shown) in const [
+    ('Full refund up to 48 hours before.', true),
+    ('  ', false),
+    (null, false),
+  ]) {
+    testWidgets('event page and checkout with refund policy "$policy"', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final a = api({
+        '/events/e1': {...eventJson, 'refund_policy': policy},
+        '/events/e1/ticket-types': [ticketTypeJson],
+      });
+      final overrides = [
+        catalogRepositoryProvider.overrideWithValue(
+          CatalogRepository(fakeDio(a)),
+        ),
+        ordersRepositoryProvider.overrideWithValue(
+          OrdersRepository(fakeDio(a)),
+        ),
+      ];
+      for (final screen in const [
+        PublicEventScreen(eventId: 'e1'),
+        CheckoutScreen(
+          eventId: 'e1',
+          draft: CheckoutDraft(eventId: 'e1', eventTitle: 'Jazz', lines: []),
+        ),
+      ]) {
+        await tester.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: overrides,
+            child: MaterialApp(home: screen),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Refund policy'),
+          shown ? findsOneWidget : findsNothing,
+        );
+        if (shown) expect(find.text(policy!), findsOneWidget);
+      }
+    });
+  }
+
+  testWidgets('seat picker marks categories, access and unavailable seats', (
+    tester,
+  ) async {
+    Map<String, Object?> seat(
+      String id,
+      String category, {
+      String status = 'available',
+      bool accessible = false,
+    }) => {
+      'id': id,
+      'seat_number': id,
+      'price_category': category,
+      'is_accessible': accessible,
+      'status': status,
+    };
+    final map = SeatMap.fromJson({
+      'venue_name': 'Hall',
+      'sections': [
+        {
+          'id': 's1',
+          'name': 'Parter',
+          'rows': [
+            {
+              'id': 'r1',
+              'label': 'A',
+              'seats': [
+                seat('1', 'standard', accessible: true),
+                seat('2', 'standard', status: 'sold'),
+                seat('3', 'economy', status: 'held'),
+                seat('4', 'economy', status: 'mine'),
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    final picked = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SeatPicker(
+            map: map,
+            selectedIds: const {},
+            onToggle: (c) => picked.add(c.seatId),
+          ),
+        ),
+      ),
+    );
+    // Categories are named in the legend next to their text symbol.
+    expect(find.text('Standard'), findsOneWidget);
+    expect(find.text('Economy'), findsOneWidget);
+    // The accessible seat shows both the wheelchair sign and its number.
+    final accessible = find.byKey(const ValueKey('1'));
+    for (final inside in [
+      find.byIcon(Icons.accessible),
+      find.text('1'),
+      find.text('S'),
+    ]) {
+      expect(find.descendant(of: accessible, matching: inside), findsOneWidget);
+    }
+    for (final (id, icon) in const [
+      ('2', Icons.close),
+      ('3', Icons.hourglass_empty),
+      ('4', Icons.person),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey(id)),
+          matching: find.byIcon(icon),
+        ),
+        findsOneWidget,
+      );
+    }
+    for (final id in ['1', '2', '3', '4']) {
+      await tester.tap(find.byKey(ValueKey(id)));
+    }
+    expect(picked, ['1']);
   });
 
   test('checkout error codes map to friendly text', () {

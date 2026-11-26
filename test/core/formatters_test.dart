@@ -10,6 +10,11 @@ void main() {
     expect(inZone(noon).hour, 18);
   });
 
+  test('plain UTC is not shifted to the default zone', () {
+    expect(inZone(DateTime.utc(2026, 12, 9, 13), 'UTC').hour, 13);
+    expect(wallToUtc(DateTime.utc(2026, 12, 9, 13), 'UTC').hour, 13);
+  });
+
   test('zones with daylight saving follow the calendar', () {
     expect(inZone(DateTime.utc(2026, 1, 15, 12), 'Europe/London').hour, 12);
     expect(inZone(DateTime.utc(2026, 7, 15, 12), 'Europe/London').hour, 13);

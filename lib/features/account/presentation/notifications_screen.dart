@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import 'package:biletflow/core/design/app_theme.dart';
 import 'package:biletflow/core/format/formatters.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
-import 'package:biletflow/core/router/app_routes.dart';
 import 'package:biletflow/features/account/data/notifications_repository.dart';
 import 'package:biletflow/features/account/domain/app_notification.dart';
 import 'package:biletflow/features/account/presentation/notifications_providers.dart';
@@ -58,13 +57,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   Future<void> _open(AppNotification n) async {
     await _read(n);
     if (!mounted) return;
-    final caseId = n.caseId;
-    final orderId = n.orderId;
-    if (caseId != null) {
-      unawaited(context.push(AppRoutes.supportCase(caseId)));
-    } else if (orderId != null) {
-      unawaited(context.push(AppRoutes.order(orderId)));
-    }
+    final route = n.route;
+    if (route != null) unawaited(context.push(route));
   }
 
   Future<void> _markAll() async {

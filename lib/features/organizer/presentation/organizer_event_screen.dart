@@ -11,6 +11,7 @@ import 'package:biletflow/features/organizer/domain/analytics_query.dart';
 import 'package:biletflow/features/organizer/domain/organizer_models.dart';
 import 'package:biletflow/features/organizer/presentation/analytics_filter_bar.dart';
 import 'package:biletflow/features/organizer/presentation/analytics_panel.dart';
+import 'package:biletflow/features/organizer/presentation/cover_image_section.dart';
 import 'package:biletflow/features/organizer/presentation/organizer_labels.dart';
 import 'package:biletflow/features/organizer/presentation/organizer_providers.dart';
 import 'package:biletflow/shared/widgets/ui_kit.dart';
@@ -157,6 +158,10 @@ class _OrganizerEventScreenState extends ConsumerState<OrganizerEventScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
             children: [
+              if (!e.isCancelled || e.coverImageUrl != null) ...[
+                CoverImageSection(event: e),
+                const SizedBox(height: 12),
+              ],
               _Header(event: e),
               const SizedBox(height: 12),
               _Actions(
@@ -166,6 +171,15 @@ class _OrganizerEventScreenState extends ConsumerState<OrganizerEventScreen> {
                 onUnpublish: _unpublish,
                 onCancel: _cancel,
                 onDuplicate: _duplicate,
+              ),
+              SectionTitle(context.tr('Refund policy')),
+              InfoCard(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                    e.refundPolicy ?? context.tr('No refund policy set.'),
+                  ),
+                ),
               ),
               SectionTitle(context.tr('Analytics')),
               _AnalyticsSection(eventId: _id, timezone: e.timezone),
@@ -179,13 +193,17 @@ class _OrganizerEventScreenState extends ConsumerState<OrganizerEventScreen> {
   }
 }
 
-class _Header extends StatelessWidget {
+class _Header extends ConsumerWidget {
   const _Header({required this.event});
 
   final OrganizerEvent event;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final venueId = event.venueId;
+    final hall = event.isAssigned && venueId != null
+        ? ref.watch(venueProvider(venueId)).asData?.value
+        : null;
     final lifecycle = event.isCancelled
         ? null
         : lifecyclePill(context, event.lifecycle);
@@ -232,6 +250,11 @@ class _Header extends StatelessWidget {
                 ? context.tr('Assigned seats')
                 : context.tr('General admission'),
           ),
+          if (hall != null)
+            InfoRow(
+              context.tr('Venue hall'),
+              '${hall.summary.name} · ${context.tr('Seats')}: ${hall.summary.seatsTotal}',
+            ),
           InfoRow(
             context.tr('Paid sales'),
             event.paidSalesActive

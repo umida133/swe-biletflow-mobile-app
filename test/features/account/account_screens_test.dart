@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:biletflow/core/network/api_client.dart';
 import 'package:biletflow/features/account/presentation/account_screen.dart';
@@ -9,6 +10,8 @@ import 'package:biletflow/features/account/presentation/auth/register_screen.dar
 import 'package:biletflow/features/account/presentation/auth/verify_email_screen.dart';
 import 'package:biletflow/features/account/presentation/notifications_providers.dart';
 import 'package:biletflow/features/account/presentation/notifications_screen.dart';
+import 'package:biletflow/features/account/presentation/support_case_screen.dart';
+import 'package:biletflow/features/account/presentation/support_list_screen.dart';
 import 'package:biletflow/features/auth/domain/app_user.dart';
 import 'package:biletflow/features/auth/domain/auth_state.dart';
 import 'package:biletflow/features/auth/presentation/auth_controller.dart';
@@ -34,7 +37,105 @@ Widget _app(Widget child, List<Override> overrides) => ProviderScope(
   child: MaterialApp(home: child),
 );
 
+Map<String, Object?> _case(String openedBy) => {
+  'id': 'c1',
+  'opened_by_user_id': openedBy,
+  'requester_name': 'Grace Hopper',
+  'requester_email': 'grace@x.kz',
+  'event_title': 'Jazz Night',
+  'kind': 'attendee',
+  'category': 'refund',
+  'subject': 'Refund please',
+  'status': 'open',
+  'created_at': '2026-11-25T12:00:00Z',
+  'updated_at': '2026-11-25T12:00:00Z',
+  'messages': <Object>[],
+};
+
 void main() {
+  testWidgets('tapping a notification opens its app_link page', (tester) async {
+    final adapter = FakeHttpAdapter(
+      (o) => FakeHttpAdapter.json({
+        'items': [
+          {
+            'id': 'n1',
+            'type': 'event_cancelled',
+            'payload': {
+              'subject': 'Event cancelled',
+              'app_link': 'biletflow://app/me/orders',
+            },
+            'read_at': '2026-11-25T12:00:00Z',
+            'created_at': '2026-11-25T12:00:00Z',
+          },
+        ],
+        'total': 1,
+        'limit': 20,
+        'offset': 0,
+      }),
+    );
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const NotificationsScreen()),
+        GoRoute(
+          path: '/home/orders',
+          builder: (_, _) => const Text('orders page'),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(fakeDio(adapter))],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Event cancelled'));
+    await tester.pumpAndSettle();
+    expect(find.text('orders page'), findsOneWidget);
+  });
+
+  for (final (openedBy, shown) in const [('u2', true), ('u1', false)]) {
+    testWidgets(
+      'support list and detail ${shown ? 'show' : 'hide'} the requester',
+      (tester) async {
+        final adapter = FakeHttpAdapter(
+          (o) => FakeHttpAdapter.json(
+            o.path == '/support/cases'
+                ? {
+                    'items': [_case(openedBy)],
+                    'total': 1,
+                    'limit': 20,
+                    'offset': 0,
+                  }
+                : _case(openedBy),
+          ),
+        );
+        for (final screen in const [
+          SupportListScreen(),
+          SupportCaseScreen(caseId: 'c1'),
+        ]) {
+          await tester.pumpWidget(
+            ProviderScope(
+              key: UniqueKey(),
+              overrides: [
+                authControllerProvider.overrideWith(_SignedIn.new),
+                apiClientProvider.overrideWithValue(fakeDio(adapter)),
+              ],
+              child: MaterialApp(home: screen),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Jazz Night'), findsOneWidget);
+          expect(
+            find.text('Requester: Grace Hopper · grace@x.kz'),
+            shown ? findsOneWidget : findsNothing,
+          );
+        }
+      },
+    );
+  }
+
   testWidgets('notifications highlight unread and mark read on tap', (
     tester,
   ) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +10,7 @@ import 'package:biletflow/core/l10n/app_strings.dart';
 import 'package:biletflow/core/router/app_routes.dart';
 import 'package:biletflow/features/organizer/data/organizer_events_repository.dart';
 import 'package:biletflow/features/organizer/domain/organizer_models.dart';
+import 'package:biletflow/features/organizer/presentation/cover_image_section.dart';
 import 'package:biletflow/features/organizer/presentation/organizer_labels.dart';
 import 'package:biletflow/features/organizer/presentation/organizer_providers.dart';
 import 'package:biletflow/shared/widgets/ui_kit.dart';
@@ -21,6 +24,9 @@ class OrganizerHomeScreen extends ConsumerStatefulWidget {
       _OrganizerHomeScreenState();
 }
 
+/// Pause after the last keystroke before the server is searched.
+const searchDebounce = Duration(milliseconds: 400);
+
 const _filters = <(String, EventFilter)>[
   ('All', EventFilter()),
   ('Draft', EventFilter(status: 'draft')),
@@ -32,6 +38,10 @@ const _filters = <(String, EventFilter)>[
 
 class _OrganizerHomeScreenState extends ConsumerState<OrganizerHomeScreen> {
   final _search = TextEditingController();
+  Timer? _debounce;
+
+  /// The search text the loaded pages belong to.
+  String _query = '';
   EventFilter _filter = const EventFilter();
   final List<OrganizerEventSummary> _items = [];
   int _total = 0;
@@ -48,6 +58,7 @@ class _OrganizerHomeScreenState extends ConsumerState<OrganizerHomeScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -65,7 +76,11 @@ class _OrganizerHomeScreenState extends ConsumerState<OrganizerHomeScreen> {
     try {
       final page = await ref
           .read(organizerEventsRepositoryProvider)
-          .myEvents(filter: _filter, offset: more ? _items.length : 0);
+          .myEvents(
+            filter: _filter,
+            query: _query,
+            offset: more ? _items.length : 0,
+          );
       if (!mounted || generation != _generation) return;
       setState(() {
         if (!more) _items.clear();
@@ -102,9 +117,24 @@ class _OrganizerHomeScreenState extends ConsumerState<OrganizerHomeScreen> {
 
   void _setFilter(EventFilter filter) {
     if (filter == _filter) return;
+    _filter = filter;
+    _restart();
+  }
+
+  void _onSearchChanged(String text) {
+    _debounce?.cancel();
+    _debounce = Timer(searchDebounce, () {
+      if (text.trim() == _query) return;
+      _query = text.trim();
+      _restart();
+    });
+  }
+
+  /// Back to the first page after the filter or the search changed.
+  void _restart() {
     setState(() {
-      _filter = filter;
       _items.clear();
+      _total = 0;
       _loading = true;
     });
     _load();
@@ -161,11 +191,6 @@ class _OrganizerHomeScreenState extends ConsumerState<OrganizerHomeScreen> {
   }
 
   Widget _buildDashboard(BuildContext context) {
-    final query = _search.text.trim().toLowerCase();
-    final visible = [
-      for (final e in _items)
-        if (query.isEmpty || e.title.toLowerCase().contains(query)) e,
-    ];
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
@@ -177,13 +202,11 @@ class _OrganizerHomeScreenState extends ConsumerState<OrganizerHomeScreen> {
           SectionTitle(context.tr('Your events')),
           TextField(
             controller: _search,
-            onChanged: (_) => setState(() {}),
+            onChanged: _onSearchChanged,
+            textInputAction: TextInputAction.search,
             decoration: InputDecoration(
-              hintText: context.tr('Search by title'),
+              hintText: context.tr('Search by title or venue'),
               prefixIcon: const Icon(Icons.search),
-              helperText: query.isNotEmpty && _items.length < _total
-                  ? context.tr('Searching loaded events only.')
-                  : null,
             ),
           ),
           const SizedBox(height: 12),
@@ -212,19 +235,25 @@ class _OrganizerHomeScreenState extends ConsumerState<OrganizerHomeScreen> {
               height: 240,
               child: ErrorView(error: _error!, onRetry: _load),
             )
-          else if (visible.isEmpty)
+          else if (_items.isEmpty)
             SizedBox(
               height: 260,
               child: EmptyView(
                 icon: Icons.event_outlined,
-                title: context.tr('No events here yet'),
+                title: context.tr(
+                  _query.isEmpty
+                      ? 'No events here yet'
+                      : 'No events match your search',
+                ),
                 message: context.tr(
-                  'Create an event or change the filter to see more.',
+                  _query.isEmpty
+                      ? 'Create an event or change the filter to see more.'
+                      : 'Try another search or filter.',
                 ),
               ),
             )
           else ...[
-            for (final event in visible)
+            for (final event in _items)
               _EventCard(event: event, onTap: () => _openEvent(event.id)),
             if (_items.length < _total)
               Padding(
@@ -334,6 +363,10 @@ class _EventCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (event.coverImageUrl != null) ...[
+            CoverImage(url: event.coverImageUrl!, height: 120),
+            const SizedBox(height: 12),
+          ],
           Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -355,6 +388,11 @@ class _EventCard extends StatelessWidget {
               event.locationName!,
               style: const TextStyle(color: Brand.muted),
             ),
+          const SizedBox(height: 6),
+          Text(
+            '${event.sold} / ${event.capacity} ${context.tr('tickets sold')}',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
         ],
       ),
     );

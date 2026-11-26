@@ -199,4 +199,5 @@ const accountStrings = <String, List<String>>{
     'Ваш email подтверждён.',
     'Email мекенжайыңыз расталды.',
   ],
+  'Requester': ['Заявитель', 'Өтініш беруші'],
 };

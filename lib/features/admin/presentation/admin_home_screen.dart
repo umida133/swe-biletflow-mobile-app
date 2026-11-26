@@ -90,6 +90,24 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> {
         AppRoutes.support,
       ),
       (
+        'Reported events',
+        'Events with support cases',
+        Icons.flag_outlined,
+        AppRoutes.adminReportedEvents,
+      ),
+      (
+        'Disputes',
+        'Payment and refund cases',
+        Icons.gavel_outlined,
+        AppRoutes.adminDisputes,
+      ),
+      (
+        'Promo activity',
+        'Promo code uses and discounts',
+        Icons.local_offer_outlined,
+        AppRoutes.adminPromoActivity,
+      ),
+      (
         'Orders',
         'Every order on the platform',
         Icons.receipt_long_outlined,

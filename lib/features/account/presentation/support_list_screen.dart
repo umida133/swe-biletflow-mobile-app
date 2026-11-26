@@ -4,14 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:biletflow/core/design/app_theme.dart';
-import 'package:biletflow/core/format/formatters.dart';
 import 'package:biletflow/core/l10n/app_strings.dart';
 import 'package:biletflow/core/router/app_routes.dart';
 import 'package:biletflow/features/account/data/support_repository.dart';
 import 'package:biletflow/features/account/domain/support_models.dart';
 import 'package:biletflow/features/account/presentation/paged_controller.dart';
 import 'package:biletflow/features/account/presentation/support_widgets.dart';
+import 'package:biletflow/features/auth/presentation/auth_controller.dart';
 import 'package:biletflow/shared/widgets/ui_kit.dart';
 
 class SupportListScreen extends ConsumerStatefulWidget {
@@ -119,43 +118,14 @@ class _SupportListScreenState extends ConsumerState<SupportListScreen> {
               child: Text(context.tr('Load more')),
             );
           }
-          return _CaseCard(item: _list.items[i]);
+          final item = _list.items[i];
+          final me = ref.read(authControllerProvider).user?.id;
+          return SupportCaseCard(
+            item: item,
+            showRequester: item.openedByUserId != me,
+          );
         },
       ),
     );
   }
-}
-
-class _CaseCard extends StatelessWidget {
-  const _CaseCard({required this.item});
-
-  final SupportCase item;
-
-  @override
-  Widget build(BuildContext context) => InfoCard(
-    onTap: () => context.push(AppRoutes.supportCase(item.id)),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          item.subject,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            SupportStatusPill(item.status),
-            SupportCategoryPill(item.category),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '${context.tr('Updated')} ${formatDateTime(item.updatedAt)}',
-          style: const TextStyle(color: Brand.muted, fontSize: 12),
-        ),
-      ],
-    ),
-  );
 }

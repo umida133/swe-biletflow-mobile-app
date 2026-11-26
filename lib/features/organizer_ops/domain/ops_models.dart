@@ -106,6 +106,8 @@ class EventOrder {
     this.promoCode,
     this.paidAt,
     this.buyerUserId = '',
+    this.buyerName,
+    this.buyerEmail,
   });
 
   factory EventOrder.fromJson(Map<String, dynamic> json) => EventOrder(
@@ -121,6 +123,8 @@ class EventOrder {
     createdAt:
         _date(json['created_at']) ?? DateTime.fromMillisecondsSinceEpoch(0),
     buyerUserId: json['buyer_user_id'] as String? ?? '',
+    buyerName: json['buyer_name'] as String?,
+    buyerEmail: json['buyer_email'] as String?,
     items: [
       for (final i in (json['items'] as List<dynamic>? ?? const []))
         OrderItem.fromJson(i as Map<String, dynamic>),
@@ -138,15 +142,20 @@ class EventOrder {
   final DateTime? paidAt;
   final DateTime createdAt;
   final String buyerUserId;
+  final String? buyerName;
+  final String? buyerEmail;
   final List<OrderItem> items;
 
   /// Short human reference, e.g. `#A1B2C3D4`.
   String get number =>
       '#${id.replaceAll('-', '').substring(0, 8).toUpperCase()}';
 
-  /// The buyer is not part of the order payload; the first attendee is the
-  /// best human label available.
+  /// The buyer's name or email; older payloads without them fall back to the
+  /// first attendee.
   String? get buyerLabel {
+    for (final value in [buyerName, buyerEmail]) {
+      if (value != null && value.isNotEmpty) return value;
+    }
     for (final i in items) {
       final name = i.attendeeName ?? i.attendeeEmail;
       if (name != null && name.isNotEmpty) return name;
@@ -362,6 +371,9 @@ class ActivationChecklist {
     required this.profileComplete,
     required this.verified,
     required this.payoutAccountConnected,
+    this.termsAccepted = false,
+    this.termsVersion = '',
+    this.termsUrl = '',
   });
 
   factory ActivationChecklist.fromJson(Map<String, dynamic> json) =>
@@ -370,13 +382,22 @@ class ActivationChecklist {
         verified: json['verified'] as bool? ?? false,
         payoutAccountConnected:
             json['payout_account_connected'] as bool? ?? false,
+        termsAccepted: json['terms_accepted'] as bool? ?? false,
+        termsVersion: json['terms_version'] as String? ?? '',
+        termsUrl: json['terms_url'] as String? ?? '',
       );
 
   final bool profileComplete;
   final bool verified;
   final bool payoutAccountConnected;
 
-  bool get ready => profileComplete && verified && payoutAccountConnected;
+  /// The current paid-event terms were accepted (SRS §3.2 step 5).
+  final bool termsAccepted;
+  final String termsVersion;
+  final String termsUrl;
+
+  bool get ready =>
+      profileComplete && verified && payoutAccountConnected && termsAccepted;
 }
 
 class ActivationStatus {
